@@ -397,9 +397,9 @@ Submitted CarminatDisplay::hidePopup() { return Submitted::refused(Result::NotSu
 // highlightItem() refuses anything past row 1 and sends the two-row tags 0x7E/0x7F. In an
 // N-item screen the tag is the ITEM INDEX — the tag bytes read 00 01 02 03 04 05 — so the
 // same 0x29 command carries 0..N-1 and costs eight bytes instead of two hundred.
-Submitted CarminatDisplay::selectMenuItem(uint8_t index) {
+Submitted CarminatDisplay::selectMenuItem(uint8_t index, uint8_t icon) {
   if (index >= kMenuMaxItems) return Submitted::refused(Result::BadArgument);
-  const uint8_t d[8] = {0x07, kCmdHilite, 0x01, index, 0x80, 0x00, 0x00, 0x00};
+  const uint8_t d[8] = {0x07, kCmdHilite, 0x01, index, icon, 0x00, 0x00, 0x00};
   return submit(kIdSetText, d, sizeof(d), RenderSlot::Highlight);
 }
 

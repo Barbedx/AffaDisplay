@@ -425,9 +425,17 @@ struct Speller {
 // nothing makes the panel derive one from the others. An application that scrolls a long
 // list has to move this itself.
 //
-// The glyph is a FIELD, not a property of the captured bytes: showMenuN() draws the same
-// glyph with its own title and its own items. There is no per-item icon byte and nowhere to
-// put one — the item cell is 27 bytes, 1 tag + 26 text — so the whole list gets one glyph.
+// THE GLYPH IS THE SELECTED ITEM'S [FW FUN_090fa094, 2.0]. The OEM keeps one glyph per item
+// in its own memory and puts the selected one in [3] (0x30 for an item that has none), then
+// resends the new item's glyph in every highlight, `29 01 <index> <glyph>` (FUN_090fa640).
+// That is why the captured Settings list shows 0x47 and the Navigation list 0x3D: each is the
+// glyph of the item selected at the time. Nothing per item travels in the item cells (27
+// bytes, 1 tag + 26 text); the panel shows the selected item's glyph. A highlight that sends
+// 0x80 blanks it, which is what 1.x's selectMenuItem did. See selectMenuItem(index, icon).
+//
+// [4], the thumb, the OEM computes as selected * 100 / (count - 1), at least 1, and 0 under
+// two items: the captured 0x01 (item 0) and 0x14 (item 1 of 6) are that formula
+// (CarminatDisplay::menuThumb). The bench values below are positions on the same scale.
 inline constexpr uint8_t kMenuIconNone      = 0x00;  // 0x00..0x10 all blank   [BENCH]
 inline constexpr uint8_t kMenuIconFirst     = 0x11;  // first drawing entry    [BENCH]
 inline constexpr uint8_t kMenuIconBookGlass = 0x11;  // book with a magnifier  [BENCH]

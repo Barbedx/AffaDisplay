@@ -753,6 +753,20 @@ void test_showSpeller_lays_out_the_firmware_fields(void) {
 }
 
 
+void test_selectMenuItem_carries_the_items_glyph(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.selectMenuItem(1, carminat::kMenuIconOemNav));
+  pumpUntilIdle(r.d);
+  const Frame want[] = {{0x151, 8, {0x07, 0x29, 0x01, 0x01, 0x3D, 0x00, 0x00, 0x00}, false}};
+  expectFrames(r.link, want, 1, "selectMenuItem(1, 0x3D) [FW]");
+  TEST_ASSERT_EQUAL_UINT8(0x01, CarminatDisplay::menuThumb(0, 6));   // [CAP] Settings
+  TEST_ASSERT_EQUAL_UINT8(0x14, CarminatDisplay::menuThumb(1, 6));   // [CAP] Navigation
+  TEST_ASSERT_EQUAL_UINT8(100, CarminatDisplay::menuThumb(5, 6));
+  TEST_ASSERT_EQUAL_UINT8(0, CarminatDisplay::menuThumb(0, 1));
+}
+
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -782,6 +796,7 @@ int main(int, char**) {
   RUN_TEST(test_setMenuRow_is_the_highlight_with_the_row_text);
   RUN_TEST(test_moveSpellerCursor_is_29_03);
   RUN_TEST(test_showSpeller_lays_out_the_firmware_fields);
+  RUN_TEST(test_selectMenuItem_carries_the_items_glyph);
 #if AFFA_ENABLE_NAV
   RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
   RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);

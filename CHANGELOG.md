@@ -33,12 +33,16 @@ frames that were missing. Map of code to bytes: `docs/OEM-FIRMWARE.md`.
   two-cell check boxes it draws.
 - `showSpeller(carminat::Speller)` (`21 03`, 166 bytes) and `moveSpellerCursor` (`29 03`):
   the OEM text entry screen with its character set, typed text, title and softkeys.
+- `selectMenuItem(index, icon)`: the list glyph ([3] of `showMenuN`) is the *selected item's*,
+  and the OEM resends it with every highlight (`29 01 <index> <glyph>`). 1.x always sent
+  `0x80`, which blanked the glyph on the first move. `menuThumb(selected, count)` is the OEM's
+  thumb formula (`selected * 100 / (count - 1)`, at least 1; the captured `01` and `14`).
 - `docs/OEM-FIRMWARE.md`: the whole protocol in one reference (session timings from the
   captures, every frame with its builder and status, the display command set, and what is
   still unknown, with probes).
 
 Not yet seen on glass: a header with text, `29 0B`, `B3 52` with a street, the row rewrite
-and the speller. Nine new host tests; `docs/WIRE.md` regenerated.
+and the speller. Ten new host tests; `docs/WIRE.md` regenerated.
 
 ## 1.4.1 — 2026-10-25
 

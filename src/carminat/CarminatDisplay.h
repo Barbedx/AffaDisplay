@@ -230,7 +230,20 @@ class CarminatDisplay final : public AffaDisplayBase {
   // Move the selection inside a list already on screen — eight bytes instead of the whole
   // screen. highlightItem() is the two-row form and refuses anything past row 1; this takes
   // an ITEM INDEX, and the panel scrolls its two-row viewport to wherever it lands.
-  Submitted selectMenuItem(uint8_t index);
+  //
+  // `icon` is the glyph of the item being selected. The list's glyph ([3] of showMenuN) is
+  // the SELECTED item's, and the OEM resends it with every move: `29 01 <index> <icon>`
+  // [FW FUN_090fa640, FUN_090fa094]. Sending kMenuIconOemBlank (the default, the 1.x byte)
+  // blanks the glyph the screen was drawn with; pass the item's own glyph to keep it.
+  Submitted selectMenuItem(uint8_t index, uint8_t icon = carminat::kMenuIconOemBlank);
+
+  // The scrollbar thumb as the OEM computes it for showMenuN's [4]: selected * 100 /
+  // (count - 1), at least 1; 0 (no scrollbar) under two items [FW FUN_090fa094; CAP 0x01,
+  // 0x14 = item 1 of 6].
+  static constexpr uint8_t menuThumb(uint8_t selected, uint8_t count) {
+    return count < 2 ? 0
+         : (selected * 100u / (count - 1u)) ? static_cast<uint8_t>(selected * 100u / (count - 1u)) : 1;
+  }
 #endif
 
 #if AFFA_ENABLE_NAV
