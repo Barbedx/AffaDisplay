@@ -277,7 +277,11 @@ class CarminatDisplay final : public AffaDisplayBase {
   Submitted showNavStreet(const char* street, bool current = false,
                           uint8_t layout = carminat::kNavLayoutGuidance);
 
-  // Up to three rows of text beside the 48x48 picture, the OEM way [FW FUN_090f76d8]: the
+  // Text rows with the 48x48 picture, the OEM way [FW FUN_090f76d8]. The firmware always
+  // sends three row slots; how many the panel draws in this variant, and whether the text
+  // sits beside the picture or covers it, is NOT known (a plain 21 05 box covers it). The
+  // reading "beside" rests on the rows narrowing from 22 to 17 cells and on the picture
+  // following at once. The frames: the
   // `21 05` box in its picture variant (rows centred in 17 cells, joined by 0D), then the
   // picture with layout kNavLayoutPlain. Every row ends in 0D, an empty one too (the
   // firmware always walks three). Rows longer than

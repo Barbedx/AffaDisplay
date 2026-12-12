@@ -4,8 +4,9 @@
 
 ### Text beside the picture
 
-`showTextBesidePicture(l1, l2, l3, bitmap, center)`: up to three rows next to the 48 × 48
-picture, the way the OEM navigation firmware draws them (`FUN_090f76d8`). It is the `21 05`
+`showTextBesidePicture(l1, l2, l3, bitmap, center)`: text rows with the 48 × 48 picture, the
+frames the OEM navigation firmware sends for them (`FUN_090f76d8`; three row slots, how
+many the glass shows and whether beside or over the picture is unproven). It is the `21 05`
 box in its picture variant — `[3] 50`, `[4] 90` (button count − 0x70), rows centred in 17
 cells, each ended by `0D` — followed by the picture with layout `10`. In guidance the OEM
 does not use it: there it shows only the street (`showNavStreet`, ≤ 15 characters, wrapped
