@@ -138,6 +138,18 @@ class CarminatDisplay final : public AffaDisplayBase {
 
   Submitted highlightItem(uint8_t row) override;
 
+  // Rewrites one list row in place and highlights it: `29 01 <tag> 80 00 <tag+0x80> text`.
+  // `tag` is the row's tag (kRowTagTop/kRowTagBottom in showMenu, the item index in
+  // showMenuN). The OEM's toggle list flips its check box this way (carminat::kGlyphBoxOn /
+  // kGlyphBoxOff in front of the text). Up to kRowTextChars; longer: BadArgument.
+  // [FW FUN_090fafba, not yet on glass]
+  Submitted setMenuRow(uint8_t tag, const char* text);
+
+  // The text entry screen (`21 03`, carminat::Speller has the field map) and its cursor
+  // alone (`29 03 <cursor>`). Text past a field: BadArgument. [FW, not yet on glass]
+  Submitted showSpeller(const carminat::Speller& s);
+  Submitted moveSpellerCursor(uint8_t cursor);
+
   Submitted showPopupText(const char* text, uint8_t icon = carminat::kPopupIcon,
                                      uint8_t srcIcon = carminat::kSrcIconNone,
                                      uint8_t fmt = carminat::kFormatPlain) override;

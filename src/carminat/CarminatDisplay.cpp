@@ -177,6 +177,67 @@ Submitted CarminatDisplay::highlightItem(uint8_t row) {
   return submit(kIdSetText, d, sizeof(d), RenderSlot::Highlight);
 }
 
+// `29 01 <tag> 80 00 <tag+0x80> text 00` (FUN_090fafba). Raw bytes, not Ascii(): the check
+// box glyphs live above 0x7F. Not coalesced: two rows rewritten back to back are two frames.
+Submitted CarminatDisplay::setMenuRow(uint8_t tag, const char* text) {
+  const size_t tl = text ? std::strlen(text) : 0;
+  if (tl > kRowTextChars) return Submitted::refused(Result::BadArgument);
+  const uint8_t len = static_cast<uint8_t>(6 + tl + 1);
+  uint8_t d[2 + 6 + kRowTextChars + 1] = {0};
+  d[0] = kPciFirstFrame;
+  d[1] = len;
+  d[2] = kCmdHilite;
+  d[3] = 0x01;
+  d[4] = tag;
+  d[5] = 0x80;
+  d[6] = 0x00;
+  d[7] = static_cast<uint8_t>(tag + 0x80);
+  if (tl) std::memcpy(d + 8, text, tl);
+  return submit(kIdSetText, d, static_cast<uint8_t>(2 + len), RenderSlot::None,
+                /*coalesce=*/false);
+}
+
+// `21 03`, 166 bytes, built in a pool slot (FUN_090f9682 lays it out; carminat::Speller).
+Submitted CarminatDisplay::showSpeller(const Speller& s) {
+  const size_t r1 = s.row1 ? std::strlen(s.row1) : 0, r2 = s.row2 ? std::strlen(s.row2) : 0;
+  const size_t ti = s.title ? std::strlen(s.title) : 0, tx = s.text ? std::strlen(s.text) : 0;
+  if (r1 > kSpellerRowChars || r2 > kSpellerRowChars || ti > kSpellerTitleChars ||
+      tx > kSpellerTextChars || s.keyCount > kSpellerMaxKeys || (s.keyCount && !s.keys))
+    return Submitted::refused(Result::BadArgument);
+  for (uint8_t i = 0; i < s.keyCount; ++i)
+    if (!s.keys[i] || std::strlen(s.keys[i]) > kSpellerKeyChars)
+      return Submitted::refused(Result::BadArgument);
+
+  constexpr uint16_t need = 2 + kSpellerBytes;
+  uint8_t* const scratch = acquireBulk();
+  if (!scratch) return Submitted::refused(Result::QueueFull);
+  std::memset(scratch, 0x00, need);
+  scratch[0] = static_cast<uint8_t>(kPciFirstFrame | (kSpellerBytes >> 8));
+  scratch[1] = static_cast<uint8_t>(kSpellerBytes & 0xFF);
+  uint8_t* const p = scratch + 2;
+  p[0] = kCmdScreen;
+  p[1] = kScreenSpeller;
+  p[2] = s.cursor;
+  p[3] = static_cast<uint8_t>((s.cursor < kSpellerCursorSoftkey ? kSpellerFlagInSet : 0) |
+                              (s.completion ? kSpellerFlagCompletion : 0));
+  p[4] = static_cast<uint8_t>(r2 ? kSpellerRow2 + r2 : r1);
+  std::memset(p + 5, ' ', 64);
+  if (r1) std::memcpy(p + 5, s.row1, r1);
+  if (r2) std::memcpy(p + 5 + kSpellerRow2, s.row2, r2);
+  p[69] = s.keyCount;
+  p[70] = s.keyEnabled;
+  if (ti) std::memcpy(p + 71, s.title, ti);
+  if (tx) std::memcpy(p + 86, s.text, tx);
+  for (uint8_t i = 0; i < s.keyCount; ++i)
+    std::memcpy(p + 118 + 6u * i, s.keys[i], std::strlen(s.keys[i]));
+  return submitBulk(kIdSetText, scratch, need, TxOptions{});
+}
+
+Submitted CarminatDisplay::moveSpellerCursor(uint8_t cursor) {
+  const uint8_t d[8] = {0x03, kCmdHilite, kScreenSpeller, cursor, 0x00, 0x00, 0x00, 0x00};
+  return submit(kIdSetText, d, sizeof(d), RenderSlot::Highlight);
+}
+
 // showMenu — 0x151, docs/WIRE.md. The 96-byte two-row window, always exactly 96.
 //
 // DECLARED LENGTH 0x5A = 90, BUILT 94 — AND THAT IS CORRECT. The panel stops as soon as it

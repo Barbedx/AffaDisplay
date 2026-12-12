@@ -339,6 +339,52 @@ inline constexpr uint8_t kSelectModeList = 0x01;
 inline constexpr uint8_t kRowTagTop    = 0x7E;
 inline constexpr uint8_t kRowTagBottom = 0x7F;
 
+// A list row rewritten in place: `29 01 <tag> 80 00 <tag+0x80> text 00` — the highlight
+// frame with the row's new text after it. The OEM toggle list flips a check box this way
+// without resending the screen [FW FUN_090fafba]. Never captured, never on glass.
+inline constexpr uint8_t kRowTextChars = 26;
+
+// Two-cell check box glyphs the OEM puts at the start of a toggle-list row [FW FUN_090fafba].
+inline constexpr char kGlyphBoxOn[]  = "\xB8\xB9";
+inline constexpr char kGlyphBoxOff[] = "\xA7\xA8";
+
+// ---------------------------------------------------------------------------
+// The text entry screen (speller): `21 03`, 166 bytes [FW FUN_090f9682, 090f9180, 090f948c]
+// ---------------------------------------------------------------------------
+//   [2]       cursor: an index in the character set (row 1 from 0, row 2 from 0x1D), or
+//             0x40 + n for softkey n
+//   [3]       flags: 0x40 the cursor is in the character set, 0x20 a completion is shown
+//   [4]       character-set length: strlen(row 1), or 0x1D + strlen(row 2) when row 2 is used
+//   [5..68]   the character set, space padded: row 1 at [5], row 2 at [34] (29 cells each)
+//   [69]      softkey count;  [70] softkey enable mask (bit n = softkey n)
+//   [71..85]  title, 14 characters + NUL
+//   [86..117] the typed text, 31 characters + NUL
+//   [118..]   softkey labels, 6 bytes each (5 characters + NUL), up to 8
+// Moving the cursor alone: `29 03 <cursor>` [FW FUN_090f960c]. Never captured, never on glass.
+inline constexpr uint8_t  kScreenSpeller        = 0x03;
+inline constexpr uint16_t kSpellerBytes         = 166;
+inline constexpr uint8_t  kSpellerRowChars      = 29;
+inline constexpr uint8_t  kSpellerRow2          = 0x1D;
+inline constexpr uint8_t  kSpellerCursorSoftkey = 0x40;
+inline constexpr uint8_t  kSpellerFlagInSet     = 0x40;
+inline constexpr uint8_t  kSpellerFlagCompletion= 0x20;
+inline constexpr uint8_t  kSpellerTitleChars    = 14;
+inline constexpr uint8_t  kSpellerTextChars     = 31;
+inline constexpr uint8_t  kSpellerKeyChars      = 5;
+inline constexpr uint8_t  kSpellerMaxKeys       = 8;
+
+struct Speller {
+  const char* title = nullptr;
+  const char* text = nullptr;               // what has been typed so far
+  const char* row1 = nullptr;               // character set, up to kSpellerRowChars
+  const char* row2 = nullptr;               // optional second row
+  const char* const* keys = nullptr;        // softkey labels
+  uint8_t keyCount = 0;
+  uint8_t keyEnabled = 0xFF;                // bit n = softkey n can be chosen
+  uint8_t cursor = 0;                       // see [2] above
+  bool completion = false;                  // [3] 0x20
+};
+
 // ---------------------------------------------------------------------------
 // List screen [3] — THE GUTTER GLYPH.  [4] — THE SCROLLBAR THUMB.
 // ---------------------------------------------------------------------------

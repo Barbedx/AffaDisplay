@@ -1,97 +1,194 @@
-# The OEM navigation firmware: who builds which panel frame
+# The Carminat (AFFA3) panel protocol: complete reference
 
-The Carminat 5000 (Mégane II) has its navigation computer inside the radio. Its system
-software ships on every map CD as `RENAULT_SH1_6.0.4.img` (Harman Becker, RTOS ACIOS,
-build `AC_MAIN0187b (RENAULT_7401/NAV)`, 2005-06-24; Hitachi SuperH, big-endian; the code
-module loads at `0x09008000`). It builds the panel's frames itself and hands them to the
-radio part, which puts them on the panel's CAN unchanged. This file maps that code to the
-bytes; the analysis (Ghidra, SH-2 big-endian) and the evidence live in MegaOpen
-`docs/affa3-reverse.md` §6. Addresses below are in that image.
+Every exchange between a Carminat radio and the AFFA3 panel, with who builds it, the
+bytes, the sequence, the timing and how sure we are. Two independent sources:
 
-Status words: **[FW]** read from the firmware's builder, **[CAP]** in the OEM captures,
-**[GLASS]** seen on a panel. A [FW] frame is what the OEM sends; whether this panel draws
-it the way the photo shows is a glass question.
+- **[FW]** the OEM radio's navigation firmware. The Carminat 5000 (Mégane II) has its
+  navigation computer inside the radio; its system software ships on every map CD as
+  `RENAULT_SH1_6.0.4.img` (Harman Becker, RTOS ACIOS, `AC_MAIN0187b (RENAULT_7401/NAV)`,
+  2005-06-24; Hitachi SuperH, big-endian, module at `0x09008000`). It builds the panel
+  frames of every navigation screen itself. Addresses below are in that image; the
+  analysis is in MegaOpen `docs/affa3-reverse.md` §6–7.
+- **[CAP]** 24 SavvyCAN captures of a real Carminat 5000 talking to a real panel
+  (`archive/bench-notes:docs/captures/`). Timings below are from them.
 
-## 1. The path
+And **[GLASS]**: seen on a panel (`archive/bench-notes:docs/BENCH-VERIFIED.md`, MegaOpen
+`docs/glass-sweeps.md`). Byte-for-byte vectors the tests assert are in `docs/WIRE.md`.
+
+---
+
+## 1. Who builds what
 
 ```
-navigation MMI ──VDM commands (0x11xx)──▶ VDMMOD (display object, vdd_renault_7401)
-      ring buffers 0x09002150/54                     │ builds the AFFA frame
-                                                     ▼
-                         FUN_09055716(buf, len)  "Sende Nachricht"  ── ICB ──▶ radio part ──▶ CAN
+navigation MMI ──VDM commands (0x11xx)──▶ VDMMOD display object (vdd_renault_7401)
+                    ring buffers 0x09002150/54            │ builds the panel frame
+                                                          ▼
+          FUN_09055716(buf, len) "Sende Nachricht" ── ICB ──▶ radio MCU ──▶ panel CAN
 ```
 
-`buf[0]` selects the destination; the panel frame is `buf[1..]`:
+`buf[0]` picks the destination; the panel frame is `buf[1..]`:
 
-| `buf[0]` | on the panel's bus |
+| `buf[0]` | on the panel bus |
 | --- | --- |
 | `EA` | `0x151` |
-| `EB` | a long message, first part (`0x1F1` for the nav picture) |
-| `EC` | its continuation (`EB` 0x9E + `EC` 0x90 = 302 bytes, the captured picture) |
+| `EB` | a long message, first 0x9E bytes (`0x1F1` for the picture) |
+| `EC` | its continuation (`EB` + `EC` = 302 bytes for the picture, as captured) |
 
-Other values (`30` TMC, `55` CD, `6A`, `6C`, `8D`, `8F`, `9C`, `A1`, `ED`) go to the radio
-part itself. Radio-only screens (`77` text, the radio's menus, `25` tick, `52`, `54`, the
-sync channel) are made by the radio MCU and are not in this image.
+Other `buf[0]` values (`30` TMC, `55` CD, `6A`, `6C`, `8D`, `8F`, `9C`, `A1`, `ED`) are for
+the radio MCU itself. **The radio MCU builds** the session (§2), the radio's own screens
+(`77`, `74`, `76` rows, `52`, `54`, `25`), and answers the panel; those are not in this
+image and are described from the captures. The navigation firmware also checks a
+display-variant byte from the radio (`*0x0921aefc`): `D7` is the panel with the
+navigation screen (the `B3` street and the speller are sent only then), `D8` another one.
 
-## 2. Frames and their builders
+## 2. Session (radio MCU) [CAP][GLASS] — the library's `kSync`, `AffaSync.cpp`
+
+| ms | frame | meaning |
+| --- | --- | --- |
+| 0 | `3AF BA 00…` | radio: sync request / announce |
+| 12 | `3CF 69 01 A3…` | panel: alive, "starting" flag |
+| 13 | `3AF BA 00…` | radio announces again |
+| 28 | `3CF 61 11 00 A3…` | panel: asks for the hello |
+| 59, 90, 121 | `3AF B0 14 11 00 1F 00 00 00` ×3 | radio: hello burst, ~31 ms apart |
+| 61 | `1C1 70 A3…` → `5C1 74 00…` | panel registers its key channel; radio ACKs |
+| 121 | `151 70 00…`, `1F1 70 00…` → `551 74`, `5F1 74` | radio registers its two channels; panel ACKs |
+| 218, then every 500 | `3AF B9 00…` | radio alive |
+| ~500 | `3CF 69 00 A3…` | panel alive (answers each `B9`) |
+| 522 | `151 03 52 09` → `551 74` | power on |
+| 528 | `1C1 02 64 0F` → `5C1 74` | panel: unknown status (11 captures, always this) |
+| 620, 623 | `151 02 54 01`, `151 02 54 03` | close (01 unknown, 03 popup/fullscreen) |
+| 626 | `1C1 05 63 "2115"` → `5C1 74` | panel reports its clock, HHMM ASCII |
+| 629 | `151 10 0E 77 …` | first text |
+| 637 | `1F1 11 2E 21 0B …` | boot picture (§3.1) |
+
+ISO-TP on `0x151`/`0x1F1`/`0x1C1`, acked on `id | 0x400`: the receiver answers every first
+frame and every consecutive frame of a long message with `30 01 00` (block size 1), and
+the last one with `74`; a single frame with `74`. Padding: the radio pads `00`, the panel
+`A3`. Rare in the captures: `3AF B9 01` (2×) and `3CF 61 11 01` (16×), meaning unknown.
+Re-registration after the panel resets: it sends `69 01` / `61 11 xx` again and the
+opening repeats. All of this is implemented and capture-tested (`test_carminat_session`).
+
+## 3. Panel frames
+
+### 3.1 Navigation (navigation firmware)
 
 | frame | builder | layout | status | library |
 | --- | --- | --- | --- | --- |
-| clock | `FUN_090efac2` | `56 H H M M` | FW CAP GLASS | `setTime` |
-| nav picture | `FUN_090f87a4` | `21 0B` · `[2]` mode 0/1/2 · `[3]` number · `[4..8]` text, `[9]` NUL · `[11]` layout `10`/`12` · `[12..13]` 48 48 · 288-byte bitmap | FW CAP (header) | `showNavPicture` |
-| nav picture text | `FUN_090f87a4` | `29 0B` mode number text[5] `00 00` | FW | `updateNavPicture` |
-| nav street | `FUN_090f72ae`, `FUN_090f76d8` | `B3 <40\|layout>` · 15-byte field (`3E 00` = ">" for the current street) · street ≤ 15 (14 after ">") · NUL | FW, CAP empty | `showNavStreet` |
-| fullscreen box | `FUN_090f76d8` | `21 05 [2]selected(FF none) [3]flags(0/50) [4]buttons 49` · 26 zero · buttons 6 B each · rows separated by `0D` | FW CAP GLASS | `showFullscreenText`, `showMessageBox`, `showConfirmBox` |
-| list | `FUN_090fb424`, `090fb834` | `21 01 [2]row tag 7E+i [3] 80 00 00 82 FF [8] arrows 03\|04\|08` · title 27 B · `[35]` first item · 3 × (tag + 26 chars) | FW CAP GLASS | `showMenu` |
-| long list | `FUN_090fa19e` | `21 … [6] count\|80 FF 03` title · items (index + 26) · ≥ 8 items: split `EB`/`EC` | FW CAP (≤ 6) | `showMenuN` (≤ 10) |
-| list row highlight | `FUN_090fa640`, `090fafba`, `090fb148` | `29 01 <tag> <80 or icon> 00 00 00` | FW CAP GLASS | `highlightItem`, `selectMenuItem` |
+| picture | `FUN_090f87a4` | `21 0B` · `[2]` mode (0 picture, 1 + text, 2 + text + number) · `[3]` number (never 0) · `[4..8]` 5-char text, `[9]` NUL · `[11]` layout (`12` guidance, `10` plain, `01` boot) · `[12..13]` 48 48 · 288-byte 48×48 1-bpp bitmap, MSB first | FW, CAP header, GLASS bitmap | `showNavPicture` |
+| picture text | `FUN_090f87a4` | `29 0B` mode number text[5] `00 00` (11 B) | FW | `updateNavPicture` |
+| street | `FUN_090f72ae`, `090f76d8` | `B3 <40\|layout>` · 15-byte field (`3E 00` = ">" for the current street) · street ≤ 15 (14 after ">") · NUL | FW, CAP empty | `showNavStreet` |
+
+Sequence in guidance [CAP navi start]: fullscreen box "The route is being calculated"
+(`21 05`), then `B3 52` (street, empty off road), 100 ms later the picture, then
+`25 00 03 00` / `25 00 00 00` alternating every ~820 ms (radio MCU; meaning unknown,
+`navTick`).
+
+### 3.2 Lists, boxes, highlight
+
+| frame | builder | layout | status | library |
+| --- | --- | --- | --- | --- |
+| list (2 rows) | `FUN_090fb424`, `090fb834` | `21 01 [2]selected tag [3]glyph [4]thumb 00 [6]80\|count FF [8]arrows` · title 27 B · `[35]` first item · items: tag + 26 chars | FW CAP GLASS | `showMenu`, `showMenuIcon` |
+| list (N items) | `FUN_090fa19e` | as above, items `00 01 02…`; 8+ items exceed 0xFE and go out `EB`+`EC` | FW, CAP ≤ 6 | `showMenuN` (≤ 10) |
+| arrows `[8]` | `FUN_090fb424` | `03` both, `|04` nothing below, `|08` nothing above | FW CAP GLASS | `kScroll*` |
+| row highlight | `FUN_090fa640`, `090fb148` | `29 01 <tag> <80 or icon> 00 00 00` | FW CAP GLASS | `highlightItem`, `selectMenuItem` |
+| **row rewrite** | `FUN_090fafba` | `29 01 <tag> 80 00 <tag+80> text 00` — the row's new text with the highlight | FW | `setMenuRow` |
+| check box glyphs | `FUN_090fafba` | two cells at the row start: `B8 B9` on, `A7 A8` off | FW | `kGlyphBoxOn/Off` |
+| fullscreen / box | `FUN_090f76d8` | `21 05 [2]selected (FF none) [3]flags (0, 50) [4]buttons 49` · 26 zero · buttons 6 B each · rows split by `0D` (22 cells) | FW CAP GLASS | `showFullscreenText`, `showMessageBox`, `showConfirmBox` |
 | box button | `FUN_090f7568` | `29 05 <index>` | FW CAP | `selectBoxButton` |
-| text entry (speller) | `FUN_090f9682`, `090f9180`, `090f948c` | `21 03 [2]cursor [3]flags 40/20 [4]length` · 64-char typed text (space padded) · charset · 6-byte softkey labels; len 0xA6 | FW | — (2.x) |
-| speller cursor | `FUN_090f960c` | `29 03 <cursor>` | FW | — (2.x) |
 
-Arrow bits in the list's `[8]` (FW `FUN_090fb424`): base `03`, `|04` when nothing is below,
-`|08` when nothing is above. The library's `kScrollUp`/`kScrollDown`/`kScrollBoth` are these.
+### 3.3 Text entry (speller) [FW] — `showSpeller`, `moveSpellerCursor`
 
-## 3. The display command set (between the two halves of the firmware)
+`21 03`, 166 bytes (`FUN_090f9682`): `[2]` cursor (set index; row 2 from `1D`; `40+n` =
+softkey n), `[3]` `40` cursor in the set | `20` completion shown, `[4]` set length,
+`[5..68]` set (row 1 at 5, row 2 at 34, 29 cells, space padded), `[69]` softkey count,
+`[70]` enable mask, `[71..85]` title, `[86..117]` typed text, `[118..]` 6-byte softkey
+labels (up to 8). Cursor alone: `29 03 <cursor>` (`FUN_090f960c`). The firmware resends
+the whole screen on each typed character (`FUN_090f9180` case `16`/`1E`).
 
-The MMI never writes bytes for the panel; it sends commands to VDMMOD (table at
-`0x090F50D4`: opcode, name, 3-letter code). Each command's payload, as the client
-(`FUN_0912af5c`, header `op_hi&7F op_lo len_lo len_hi 00 00 00 00`) builds it:
+### 3.4 Radio screens (radio MCU) [CAP][GLASS]
 
-| opcode | command | payload | ends up as |
+| frame | layout | library |
+| --- | --- | --- |
+| text | `77 <icons> <bank2> <src> <fmt> 01` + 8 cells (14 declared) | `setText`, `setTextStyled` |
+| popup | `74 …` same layout | `showPopupText`, `hidePopup` (`54 03`) |
+| info rows | `76 60 … <loc 41/44/48>` 3 × 8 cells | `showInfoMenu`, `showInfoRow`, `showInfoPopup` |
+| clock | `56 H H M M` (also FW `FUN_090efac2`) | `setTime` |
+| power | `52 09` / `52 00` | `setPower` |
+
+### 3.5 Panel to radio
+
+| frame | meaning | status |
+| --- | --- | --- |
+| `1C1 70 A3…` | register | CAP |
+| `1C1 02 64 0F` | after power on; unknown | CAP |
+| `1C1 05 63 HHMM` | the panel's clock (sent after a set, `setTime - after comfire`) | CAP |
+| `1C1 03 89 <key hi> <key lo>` | key / knob; hold = `| 0xC0` in the low byte; roll `0101`/`0141` | GLASS (`decodeKeyFrame`) |
+
+No key frame is in the OEM captures; the codes are from the bench.
+
+## 4. The display command set (inside the navigation firmware)
+
+The MMI sends VDMMOD commands (table `0x090F50D4`: opcode, name, code); VDMMOD turns them
+into §3 frames. Payloads from the client (`FUN_0912af5c`: `op_hi&7F op_lo len_lo len_hi
+00 00 00 00` + data):
+
+| opcode | command | payload | panel frame |
 | --- | --- | --- | --- |
-| 1101/1103 | GET_VERSION / GET_CAPABILITIES | — | — |
-| 1105–1111 | menu mode, items, select, disable | u32 / u32 + text | `21 01`, `29 01` |
-| 1113–1119 | softkeys | u32 / id + text | speller / box buttons |
-| 111b/111d, 1161–116b, 117d, 118f | text entry (TE*) | text, charsets, symbols | `21 03`, `29 03` |
+| 1105–1111 | menu mode / item / select / unselect / disable | u32, u32 + text | `21 01`, `29 01` |
+| 1113–1119 | softkey mode / softkey | u32, id + text | speller, box buttons |
+| 111b/111d, 1161–116b, 117d, 118f | text entry (TE*) | text, character sets | `21 03`, `29 03` |
 | 1121 | SET_TITLE | text | list title |
-| 1123/1125 | SET/RESET_DISPLAYMODE | u32 | screen mode |
-| 1127–1135 | list indicator, scroll, select, items | u32 / id + text | `21 01`, `29 01` |
-| 1137 | DISPLAY_ITEMS | u32 | — |
-| 1139 | SET_TIME | "HH:MM" | `56 HHMM` |
-| 1143–1149, 11c1–11c7 | toggle and radio lists | | `21 01` with icons |
-| 1153/1155 | SET/RESET_FEMODE (guidance) | u32 | guidance layout `12` |
-| 1157/1159 | DISPLAY_FE / DISPLAY_PICT | — | `21 0B`, `B3 52` |
-| 115b/115d | SET/CLR_DISPITEM | u32 id + text (`-1`: items split at `##`, ≤ 39 chars) | guidance texts |
-| 116d/116f | SAVE/RESTORE_STATE | | |
-| 117b/117f/1181 | WORKMODE, PWRDOWN, NAVMODE | u32 | |
-| 1189–118d | progress display | u32 | |
-| 1193 | SET_KEYCOMB | 16 B | |
-| 11a1 | SET_CAN_TEXT | text | |
-| 11a3 | SEND_COMMAND | raw | |
-| 1301–130d | graphics: mode, show, anim, bitmap | u32 / 8 B | `21 0B` |
-| 1311/1313 | SET_LONGDELAY / SHOW_SATNUM | u32 | |
+| 1123/1125 | SET/RESET_DISPLAYMODE | u32 | layout |
+| 1127–1135 | list indicator, scroll, select, mode, item | u32, id + text | `21 01`, `29 01` |
+| 1139 | SET_TIME | "HH:MM" | `56` |
+| 1143–1149 | toggle list | | `21 01` + `B8 B9`/`A7 A8`, `29 01` row rewrite |
+| 11c1–11c7 | radio list | | `21 01` |
+| 1153/1155 | SET/RESET_FEMODE (guidance) | u32 | layout `12` |
+| 1157/1159 | DISPLAY_FE / DISPLAY_PICT | — | `21 0B`, `B3` |
+| 115b/115d | SET/CLR_DISPITEM | u32 id + text (`-1`: split at `##`) | guidance texts |
+| 1189–118d | progress display | u32 | — |
+| 1193 | SET_KEYCOMB | 16 B | key combinations (hidden menus) |
+| 11a1 | SET_CAN_TEXT | text | — |
+| 1301–130d | graphics mode, show, start/end anim, bitmap | u32 / 8 B | `21 0B` |
+| 1311/1313 | SET_LONGDELAY / SHOW_SATNUM | u32 | — |
 
-The modes VDMMOD keeps (`VDDSOFTMODE`, `VDDMENUMODE`, `VDDZFFEMODE` = guidance,
-`VDDSNGLISTMODE`, `VDDTEXTMODE`, `VDDDISPMODE`, `VDDTOGGLISTMODE`, `VDDRADIOLISTMODE`) are
-bits of one flags word; the frame builders pick their layout from it.
+## 5. Unknown and unexpected
 
-## 4. Open
+Found in the firmware and in no capture, no glass record and (before 2.0) not in this
+library. Probe candidates, cheapest first:
 
-- The speller (`21 03`, `29 03`): the layout above is from the builder; field roles past
-  the typed text are not pinned. Not in the library yet.
-- `B3 52`'s 15-byte field: only `3E 00` is ever written; the other 13 bytes are zero in
-  every path.
-- Which CAN id a long `EB`/`EC` list goes out on (the picture's is `0x1F1`).
-- The arrow and roundabout bitmaps: not in the code image; candidates are the CD's
-  `BDB_RENAULT_SH1_B26.2.DB` (1.2 MB).
+| what | what it likely does | probe? |
+| --- | --- | --- |
+| `B3 52` with a street | the two rows beside the guidance picture (the owner's photo) | **yes, first** (`showNavStreet`) |
+| header mode 1/2 + text | distance (and a number, maybe the bar or the exit) drawn on the picture | yes (`showNavPicture`) |
+| `29 0B` | update that text without the bitmap | yes, after the above |
+| layout `10` vs `12` | the picture beside a list vs guidance; may move or resize the text area | yes, cheap |
+| `29 01 … text` row rewrite | change one row in place (toggle lists) | yes (`setMenuRow`) |
+| glyphs `A7 A8` / `B8 B9` | check box off / on, two cells | yes, inside any row |
+| `21 03` speller, `29 03` | the OEM text entry screen with softkeys and a cursor | yes (`showSpeller`) |
+| `21 05 [3] = 50` | a box over the guidance picture | maybe |
+| list icons from `0x0921d8f0` | `29 01 <tag> <icon>`: per-row icon in toggle/radio lists | maybe; the table is in RAM |
+| hidden menus | Werkstatt (workshop), Debug-Startmenü, Kalibrierung, EMC test displays, Sensorik, GPS info, version: MMI screens made of the same frames, reached by key combinations (`SET_KEYCOMB`) | no: nothing new on the wire |
+| `1C1 02 64 0F`, `3AF B9 01`, `3CF 61 11 01`, `54 01`, `25 00 03 00` | radio-MCU traffic, not in this image | no source to read them from |
+
+Nothing in the firmware drives sound, brightness, contrast or a panel self-test: no
+builder sends such a frame, and no string names one for the panel.
+
+### 5.1 Can every pixel be drawn?
+
+**From the firmware: no.** The one graphics frame it has is the 48 × 48 picture. Its
+header has no position: `[2..10]` are mode, number and text, `[11]` the layout, `[12..13]`
+the width and height, which the firmware copies from the bitmap record (fixing `0×0` to
+48 × 48, "Bitmap 0x0 Pixel") while always sending exactly 288 bytes. Animations
+(`START_ANIM`/`END_ANIM`) replace that same 48 × 48 picture. No full-screen bitmap, fill,
+splash, logo or test pattern is built. The glass resolution is not stated anywhere.
+
+**Maybe, on the panel:** the panel might honour other `[12..13]`. Probes, each needing a
+person at the glass (the panel ACKs what it does not draw):
+
+1. `21 0B` with `[12..13] = 30 30` but layout `10` and `12` (does the picture move?).
+2. `[12..13] = 40 30` (64 × 48) with a 384-byte bitmap and the declared length raised to
+   398; then `60 20` (96 × 32, 384 B): is a wider picture drawn, cut, or refused?
+3. The same frame on `0x151` instead of `0x1F1`.
+
+A "no picture" from all three closes the question.

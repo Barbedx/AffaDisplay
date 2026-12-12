@@ -42,6 +42,7 @@ each screen. It has no menus, scrolling or key gestures. Keys arrive through `on
 | `showFullscreenText`, `showConfirmBox` / `selectBoxButton` | ✔ | — | — |
 | `showNavPicture` (48 × 48 mono, distance text, number) / `updateNavPicture` | ✔ | — | — |
 | `showNavStreet` (street beside the guidance picture) | ✔ | — | — |
+| `setMenuRow` (one row in place), `showSpeller` / `moveSpellerCursor` (text entry) | ✔ | — | — |
 | keys, acknowledged on the wire | ✔ | ✔ | — |
 
 ¹ The frame carries 12 cells; 8 is what every panel in the family is known to show.

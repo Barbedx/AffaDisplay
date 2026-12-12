@@ -665,6 +665,94 @@ void test_showNavPicture_guidance_head_is_capture_verbatim(void) {
 
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// The rest of the OEM's own frames (2.0): a row rewritten in place, the speller
+// ---------------------------------------------------------------------------
+// [FW] FUN_090fafba: the toggle list flips row 0x7F's check box on.
+const Frame kSetMenuRowBoxOn[] = {
+    {0x151, 8, {0x10, 0x0C, 0x29, 0x01, 0x7F, 0x80, 0x00, 0xFF}, false},
+    {0x151, 8, {0x21, 0xB8, 0xB9, 'R', 'D', 'S', 0x00, 0x00}, false},
+};
+
+// [FW] FUN_090f960c: the speller cursor alone.
+const Frame kSpellerCursor5[] = {
+    {0x151, 8, {0x03, 0x29, 0x03, 0x05, 0x00, 0x00, 0x00, 0x00}, false},
+};
+
+uint16_t takePayload(LoopbackLink<256>& link, uint8_t* out, uint16_t cap) {
+  Frame f;
+  uint16_t want = 0, got = 0;
+  bool first = true;
+  while (link.takeSent(f)) {
+    if (f.id != carminat::kIdSetText) continue;
+    if (first) {
+      want = static_cast<uint16_t>(((f.data[0] & 0x0F) << 8) | f.data[1]);
+      for (uint8_t i = 2; i < 8 && got < want && got < cap; ++i) out[got++] = f.data[i];
+      first = false;
+      continue;
+    }
+    for (uint8_t i = 1; i < 8 && got < want && got < cap; ++i) out[got++] = f.data[i];
+    if (got >= want) break;
+  }
+  return got;
+}
+
+void test_setMenuRow_is_the_highlight_with_the_row_text(void) {
+  Rig r;
+  r.up();
+  char row[8];
+  std::snprintf(row, sizeof(row), "%sRDS", carminat::kGlyphBoxOn);
+  ASSERT_RESULT(Ok, r.d.setMenuRow(carminat::kRowTagBottom, row));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kSetMenuRowBoxOn, 2, "setMenuRow(7F, box on + RDS) [FW]");
+  ASSERT_RESULT(BadArgument, r.d.setMenuRow(0, "123456789012345678901234567"));   // 27
+}
+
+void test_moveSpellerCursor_is_29_03(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.moveSpellerCursor(5));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kSpellerCursor5, 1, "moveSpellerCursor(5) [FW]");
+}
+
+void test_showSpeller_lays_out_the_firmware_fields(void) {
+  Rig r;
+  r.up();
+  const char* keys[] = {"OK", "DEL"};
+  carminat::Speller s;
+  s.title = "CITY";
+  s.text = "PAR";
+  s.row1 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  s.row2 = "0123456789";
+  s.keys = keys;
+  s.keyCount = 2;
+  s.keyEnabled = 0x03;
+  s.cursor = 3;
+  ASSERT_RESULT(Ok, r.d.showSpeller(s));
+  pumpUntilIdle(r.d);
+  uint8_t p[200];
+  TEST_ASSERT_EQUAL_UINT16(carminat::kSpellerBytes, takePayload(r.link, p, sizeof(p)));
+  TEST_ASSERT_EQUAL_HEX8(0x21, p[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x03, p[1]);
+  TEST_ASSERT_EQUAL_HEX8(3, p[2]);
+  TEST_ASSERT_EQUAL_HEX8(carminat::kSpellerFlagInSet, p[3]);
+  TEST_ASSERT_EQUAL_HEX8(0x1D + 10, p[4]);                         // row 2 in use
+  TEST_ASSERT_EQUAL_STRING_LEN("ABCDEFGHIJKLMNOPQRSTUVWXYZ   ", reinterpret_cast<char*>(p + 5), 29);
+  TEST_ASSERT_EQUAL_STRING_LEN("0123456789 ", reinterpret_cast<char*>(p + 34), 11);
+  TEST_ASSERT_EQUAL_HEX8(' ', p[68]);
+  TEST_ASSERT_EQUAL_HEX8(2, p[69]);
+  TEST_ASSERT_EQUAL_HEX8(0x03, p[70]);
+  TEST_ASSERT_EQUAL_STRING("CITY", reinterpret_cast<char*>(p + 71));
+  TEST_ASSERT_EQUAL_STRING("PAR", reinterpret_cast<char*>(p + 86));
+  TEST_ASSERT_EQUAL_STRING("OK", reinterpret_cast<char*>(p + 118));
+  TEST_ASSERT_EQUAL_STRING("DEL", reinterpret_cast<char*>(p + 124));
+
+  s.title = "A TITLE TOO LONG";                                    // 16 > 14
+  ASSERT_RESULT(BadArgument, r.d.showSpeller(s));
+}
+
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -691,6 +779,9 @@ int main(int, char**) {
   RUN_TEST(test_showInfoMenu_refuses_a_cell_count_out_of_range);
   RUN_TEST(test_showInfoRow_is_one_of_the_menus_rows);
   RUN_TEST(test_info_geometry_reports_8_cells);
+  RUN_TEST(test_setMenuRow_is_the_highlight_with_the_row_text);
+  RUN_TEST(test_moveSpellerCursor_is_29_03);
+  RUN_TEST(test_showSpeller_lays_out_the_firmware_fields);
 #if AFFA_ENABLE_NAV
   RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
   RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);

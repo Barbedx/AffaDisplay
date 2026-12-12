@@ -410,6 +410,30 @@ asserted by `test_updateNavPicture_is_29_0B_and_the_fields`
 
 asserted by `test_showNavPicture_guidance_head_is_capture_verbatim`
 
+### `kSetMenuRowBoxOn`
+
+> ---------------------------------------------------------------------------
+> The rest of the OEM's own frames (2.0): a row rewritten in place, the speller
+> ---------------------------------------------------------------------------
+> [FW] FUN_090fafba: the toggle list flips row 0x7F's check box on.
+
+```
+151  10 0C 29 01 7F 80 00 FF
+151  21 B8 B9 52 44 53 00 00    ...RDS..
+```
+
+asserted by `test_setMenuRow_is_the_highlight_with_the_row_text`
+
+### `kSpellerCursor5`
+
+> [FW] FUN_090f960c: the speller cursor alone.
+
+```
+151  03 29 03 05 00 00 00 00
+```
+
+asserted by `test_moveSpellerCursor_is_29_03`
+
 ## `test_updatelist_wire`
 
 ### `kRegister`
@@ -497,4 +521,4 @@ asserted by `test_key_ack_id_is_computed_not_tabulated`, `test_registration_walk
 
 ---
 
-150 frames across 38 vectors.
+153 frames across 40 vectors.

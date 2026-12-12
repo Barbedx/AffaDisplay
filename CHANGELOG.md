@@ -28,8 +28,17 @@ frames that were missing. Map of code to bytes: `docs/OEM-FIRMWARE.md`.
   the text beside the guidance picture (up to 15 characters, the panel wraps; `current`
   adds the OEM's ">" and leaves 14). The empty form is capture-verbatim (`navi start`).
 
-Not yet seen on glass: a header with text, `29 0B`, and `B3 52` with a street. Six new host
-tests; `docs/WIRE.md` regenerated.
+- `setMenuRow(tag, text)`: `29 01 <tag> 80 00 <tag+80> text`, one list row rewritten in place
+  with its highlight (the OEM toggle list); `carminat::kGlyphBoxOn` / `kGlyphBoxOff` are the
+  two-cell check boxes it draws.
+- `showSpeller(carminat::Speller)` (`21 03`, 166 bytes) and `moveSpellerCursor` (`29 03`):
+  the OEM text entry screen with its character set, typed text, title and softkeys.
+- `docs/OEM-FIRMWARE.md`: the whole protocol in one reference (session timings from the
+  captures, every frame with its builder and status, the display command set, and what is
+  still unknown, with probes).
+
+Not yet seen on glass: a header with text, `29 0B`, `B3 52` with a street, the row rewrite
+and the speller. Nine new host tests; `docs/WIRE.md` regenerated.
 
 ## 1.4.1 — 2026-10-25
 
