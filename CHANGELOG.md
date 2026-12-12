@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.0.0 — 2026-12-12
+
+### The navigation screen, from the OEM's own firmware
+
+The Carminat 5000's navigation software (on every map CD, `RENAULT_SH1_6.0.4.img`) builds
+the panel's frames itself. Reading its builders settles the nav header and adds the two
+frames that were missing. Map of code to bytes: `docs/OEM-FIRMWARE.md`.
+
+**Breaking.**
+
+- `showNavBitmap(bitmap)` and `showNavBitmapWithHeader(header, bitmap)` are gone, and so is
+  `carminat::kNavHeader`. Use `showNavPicture(carminat::NavPicture, bitmap)`; a default
+  `NavPicture{}` is the OEM's guidance header (`21 0B 00 … 12 30 30`, capture-verbatim). The
+  1.x default was the OEM's *boot* header (`00 25 "ABCDEF" 01`), whose number and text were
+  never drawn (mode 0); it is not rebuilt.
+
+**New.**
+
+- `NavPicture { text, number, layout }`: header `[2]` mode (0 picture, 1 text, 2 text and
+  number), `[3]` number, `[4..8]` a 5-character text (the distance), `[11]` layout (`12`
+  guidance, `10` plain, `01` boot). The boot capture's "ABCDEF" never drew because its mode
+  was 0. `CarminatDisplay::buildNavHeader()` returns the 14 bytes.
+- `updateNavPicture(pic)`: `29 0B mode number text` on 0x151, the text and number without
+  resending the bitmap.
+- `showNavStreet(street, current, layout)`: `B3 52` + a 15-byte field + the street on 0x151,
+  the text beside the guidance picture (up to 15 characters, the panel wraps; `current`
+  adds the OEM's ">" and leaves 14). The empty form is capture-verbatim (`navi start`).
+
+Not yet seen on glass: a header with text, `29 0B`, and `B3 52` with a street. Six new host
+tests; `docs/WIRE.md` regenerated.
+
 ## 1.4.1 — 2026-10-25
 
 ### The info rows are 8 on glass, at any declared width
