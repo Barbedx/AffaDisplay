@@ -96,6 +96,22 @@ Sequence in guidance [CAP navi start]: fullscreen box "The route is being calcul
 | fullscreen / box | `FUN_090f76d8` | `21 05 [2]selected (FF none) [3]flags (0, 50) [4]buttons 49` · 26 zero · buttons 6 B each · rows split by `0D` (22 cells) | FW CAP GLASS | `showFullscreenText`, `showMessageBox`, `showConfirmBox` |
 | box button | `FUN_090f7568` | `29 05 <index>` | FW CAP | `selectBoxButton` |
 
+### 3.2.1 List glyphs and the thumb [FW][CAP]
+
+- `[3]` of the list is the glyph of the **selected item** (`FUN_090fa094`): the OEM keeps
+  one glyph per item (table at `0x0921d63c`, 32 bytes per item) and puts the selected one
+  in `[3]`, `0x30` for an item without one. The two-row list (`FUN_090fb424`) always sends
+  `0x80` (blank).
+- Every highlight resends the new item's glyph: `29 01 <tag> <glyph>` (`FUN_090fa640`,
+  table at `0x0921d8f0`), `0x80` when it has none. A highlight with `0x80` blanks the glyph
+  the screen was drawn with — what the library did before 2.0.
+- No glyph travels per item, in softkeys or in box buttons: those are text only. The panel
+  draws one glyph, the selected item's.
+- `[4]`, the thumb: `selected × 100 / (count − 1)`, at least 1; 0 under two items. The
+  captures' `01` (item 0) and `14` (item 1 of 6) are that formula.
+- Glyph values seen on glass: `11` book + magnifier, `19` open book, `26` Bluetooth, `30`
+  GPS, `34` aircraft, `3D`/`47` the OEM's Navigation/Settings items; bit 7 blanks.
+
 ### 3.3 Text entry (speller) [FW] — `showSpeller`, `moveSpellerCursor`
 
 `21 03`, 166 bytes (`FUN_090f9682`): `[2]` cursor (set index; row 2 from `1D`; `40+n` =
