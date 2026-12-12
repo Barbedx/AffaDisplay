@@ -10,9 +10,10 @@ panel shows "3" + "REPUBLIQUE PLACE DE LA" over two rows (owner's photo), wrappe
 at a word. So the field is a prefix (there, a house number) and the 15-character cut belongs
 to the Becker firmware, not to the panel.
 
-- **Breaking:** `showNavStreet(street, bool current, layout)` is now
-  `showNavStreet(street, prefix, layout, maxChars)`. `carminat::kNavStreetCurrent` (">") is
-  the old `current = true`.
+- New `showNavStreet(street, prefix, layout, maxChars)`. The 2.0 form
+  `showNavStreet(street, bool current, layout)` stays and behaves as in 2.0 (">" and the
+  15/14 cut). A one-argument call, `showNavStreet("…")`, now takes the new form and accepts
+  up to `kNavStreetMax` instead of refusing past 15.
 - The street may be up to `kNavStreetMax` (63 at the defaults: one inline job and one text
   buffer); `maxChars = kNavStreetChars` (15) keeps the Becker cut. The prefix is up to 14.
 

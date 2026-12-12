@@ -283,6 +283,12 @@ class CarminatDisplay final : public AffaDisplayBase {
                           uint8_t layout = carminat::kNavLayoutGuidance,
                           uint8_t maxChars = carminat::kNavStreetMax);
 
+  // The 2.0 form, kept: `current` = the Becker ">" prefix, and the Becker cut (15, or 14
+  // after ">"). `current` has no default on purpose, so showNavStreet("…") picks the form
+  // above and showNavStreet("…", true) this one.
+  Submitted showNavStreet(const char* street, bool current,
+                          uint8_t layout = carminat::kNavLayoutGuidance);
+
   // Text rows with the 48x48 picture, the OEM way [FW FUN_090f76d8]. The firmware always
   // sends three row slots; how many the panel draws in this variant, and whether the text
   // sits beside the picture or covers it, is NOT known (a plain 21 05 box covers it). The

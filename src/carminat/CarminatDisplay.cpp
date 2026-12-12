@@ -588,6 +588,11 @@ Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
   return submit(kIdSetText, d, sizeof(d), RenderSlot::None, /*coalesce=*/false);
 }
 
+Submitted CarminatDisplay::showNavStreet(const char* street, bool current, uint8_t layout) {
+  return showNavStreet(street, current ? kNavStreetCurrent : nullptr, layout,
+                       current ? kNavStreetMarked : kNavStreetChars);
+}
+
 // `B3 <0x40|layout>` + the 15-byte prefix field + the street + NUL (FUN_090f72ae).
 Submitted CarminatDisplay::showNavStreet(const char* street, const char* prefix, uint8_t layout,
                                          uint8_t maxChars) {

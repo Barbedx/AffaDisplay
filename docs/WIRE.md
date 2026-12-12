@@ -385,7 +385,7 @@ asserted by `test_showNavStreet_empty_is_capture_verbatim`
 151  24 55 4C 49 43 00 00 00    .ULIC...
 ```
 
-asserted by `test_showNavStreet_puts_the_street_after_the_field`
+asserted by `test_showNavStreet_puts_the_street_after_the_field`, `test_showNavStreet_keeps_the_2_0_form`
 
 ### `kNavUpdate300m`
 

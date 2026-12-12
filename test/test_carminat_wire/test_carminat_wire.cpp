@@ -630,6 +630,18 @@ void test_showNavStreet_takes_a_long_street_and_any_prefix(void) {
   expectFrames(r.link, kNavStreetRepublique, 6, "showNavStreet(\"3\", 22 chars)");
 }
 
+void test_showNavStreet_keeps_the_2_0_form(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", true));               // as 2.0
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetLitomska, 5, "showNavStreet(\"…\", true) [2.0 form]");
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA", true));     // 14 after ">"
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA", false));             // 15
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1", false));   // 16
+  drain(r.link);
+}
+
 void test_showNavStreet_limits(void) {
   Rig r;
   r.up();
@@ -916,6 +928,7 @@ int main(int, char**) {
   RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);
   RUN_TEST(test_showNavStreet_takes_a_long_street_and_any_prefix);
   RUN_TEST(test_showNavStreet_limits);
+  RUN_TEST(test_showNavStreet_keeps_the_2_0_form);
   RUN_TEST(test_updateNavPicture_is_29_0B_and_the_fields);
   RUN_TEST(test_nav_header_fields_follow_the_firmware);
   RUN_TEST(test_showNavPicture_guidance_head_is_capture_verbatim);
