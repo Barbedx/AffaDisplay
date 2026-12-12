@@ -121,7 +121,7 @@ the whole screen on each typed character (`FUN_090f9180` case `16`/`1E`).
 | --- | --- | --- |
 | `1C1 70 A3…` | register | CAP |
 | `1C1 02 64 0F` | after power on; unknown | CAP |
-| `1C1 05 63 HHMM` | the panel's clock (sent after a set, `setTime - after comfire`) | CAP |
+| `1C1 05 63 HHMM` | the panel's clock, ASCII: at the opening and after each set (`setTime - after comfire`) | CAP |
 | `1C1 03 89 <key hi> <key lo>` | key / knob; hold = `| 0xC0` in the low byte; roll `0101`/`0141` | GLASS (`decodeKeyFrame`) |
 
 No key frame is in the OEM captures; the codes are from the bench.
