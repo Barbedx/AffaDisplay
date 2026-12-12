@@ -30,7 +30,9 @@ frames that were missing. Map of code to bytes: `docs/OEM-FIRMWARE.md`.
 
 - `setMenuRow(tag, text)`: `29 01 <tag> 80 00 <tag+80> text`, one list row rewritten in place
   with its highlight (the OEM toggle list); `carminat::kGlyphBoxOn` / `kGlyphBoxOff` are the
-  two-cell check boxes it draws.
+  two-cell check boxes it draws. They are **panel glyphs**: `toAscii` now passes U+F780..U+F7FF
+  through as the raw byte `0x80..0xFF`, so a glyph survives every builder (`showMenu`,
+  `showMenuN`, boxes), not only `setMenuRow`.
 - `showSpeller(carminat::Speller)` (`21 03`, 166 bytes) and `moveSpellerCursor` (`29 03`):
   the OEM text entry screen with its character set, typed text, title and softkeys.
 - `selectMenuItem(index, icon)`: the list glyph ([3] of `showMenuN`) is the *selected item's*,
@@ -42,7 +44,7 @@ frames that were missing. Map of code to bytes: `docs/OEM-FIRMWARE.md`.
   still unknown, with probes).
 
 Not yet seen on glass: a header with text, `29 0B`, `B3 52` with a street, the row rewrite
-and the speller. Ten new host tests; `docs/WIRE.md` regenerated.
+and the speller. Eleven new host tests; `docs/WIRE.md` regenerated.
 
 ## 1.4.1 — 2026-10-25
 

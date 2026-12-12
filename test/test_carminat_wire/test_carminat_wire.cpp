@@ -15,6 +15,7 @@
 
 #include "carminat/CarminatDisplay.h"
 #include "carminat/CarminatConstants.h"
+#include "util/AffaText.h"
 
 using namespace affa;
 using affatest::mk;
@@ -700,7 +701,7 @@ uint16_t takePayload(LoopbackLink<256>& link, uint8_t* out, uint16_t cap) {
 void test_setMenuRow_is_the_highlight_with_the_row_text(void) {
   Rig r;
   r.up();
-  char row[8];
+  char row[16];
   std::snprintf(row, sizeof(row), "%sRDS", carminat::kGlyphBoxOn);
   ASSERT_RESULT(Ok, r.d.setMenuRow(carminat::kRowTagBottom, row));
   pumpUntilIdle(r.d);
@@ -767,6 +768,28 @@ void test_selectMenuItem_carries_the_items_glyph(void) {
 }
 
 
+void test_panel_glyphs_survive_every_builder(void) {
+  char out[16];
+  TEST_ASSERT_EQUAL_UINT32(4, toAscii(carminat::kGlyphBoxOn, out, sizeof(out)) + 2);
+  TEST_ASSERT_EQUAL_HEX8(0xB8, static_cast<uint8_t>(out[0]));
+  TEST_ASSERT_EQUAL_HEX8(0xB9, static_cast<uint8_t>(out[1]));
+
+  Rig r;
+  r.up();
+  char row[16];
+  std::snprintf(row, sizeof(row), "%sAF", carminat::kGlyphBoxOff);
+  ASSERT_RESULT(Ok, r.d.showMenu("SETTINGS", "RDS", row));
+  pumpUntilIdle(r.d);
+  uint8_t p[200];
+  const uint16_t n = takePayload(r.link, p, sizeof(p));
+  TEST_ASSERT_TRUE(n > 70);
+  bool found = false;
+  for (uint16_t i = 0; i + 3 < n; ++i)
+    if (p[i] == 0xA7 && p[i + 1] == 0xA8 && p[i + 2] == 'A' && p[i + 3] == 'F') found = true;
+  TEST_ASSERT_TRUE_MESSAGE(found, "showMenu carries A7 A8 'AF' raw in row 1");
+}
+
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -797,6 +820,7 @@ int main(int, char**) {
   RUN_TEST(test_moveSpellerCursor_is_29_03);
   RUN_TEST(test_showSpeller_lays_out_the_firmware_fields);
   RUN_TEST(test_selectMenuItem_carries_the_items_glyph);
+  RUN_TEST(test_panel_glyphs_survive_every_builder);
 #if AFFA_ENABLE_NAV
   RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
   RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);

@@ -2,6 +2,7 @@
 #pragma once
 #include "../AffaConfig.h"
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 namespace affa {
@@ -19,8 +20,16 @@ namespace affa {
 //   * truncation never splits a multi-byte UTF-8 input sequence, and never emits half of
 //     a multi-character replacement ("Sch" is written whole or not at all);
 //   * unknown non-ASCII codepoints become '?';
+//   * a PANEL GLYPH, U+F780..U+F7FF (Private Use Area), becomes the raw byte cp - 0xF700,
+//     i.e. 0x80..0xFF of the panel's own charset. It is how a caller puts a glyph the panel
+//     draws (carminat::kGlyphBoxOn/Off) through any builder. Needs the transliteration
+//     gate: with AFFA_ENABLE_TRANSLITERATION = 0 bytes pass unchanged, so pass the raw byte;
 //   * idempotent on 7-bit ASCII input;
 //   * `in == nullptr` is treated as an empty string.
+
+inline constexpr uint32_t kGlyphBase  = 0xF700;
+inline constexpr uint32_t kGlyphFirst = 0xF780;
+inline constexpr uint32_t kGlyphLast  = 0xF7FF;
 
 #if AFFA_ENABLE_TRANSLITERATION
 

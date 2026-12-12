@@ -209,6 +209,13 @@ size_t convert(const char* in, char* out, size_t outSize, bool strip) {
     uint32_t cp = 0;
     if (!decodeUtf8(s, i, cp)) continue;   // malformed lead byte, already consumed
 
+    // A panel glyph: U+F780..U+F7FF is the raw byte 0x80..0xFF of the panel's own charset
+    // (check boxes and the like, carminat::kGlyphBox*). Passed through, never transliterated.
+    if (cp >= kGlyphFirst && cp <= kGlyphLast) {
+      if (!sink.put(static_cast<char>(cp - kGlyphBase))) break;
+      continue;
+    }
+
     const char* rep = mapCodepoint(cp);
     if (!rep) {
       if (!sink.put('?')) break;

@@ -344,9 +344,12 @@ inline constexpr uint8_t kRowTagBottom = 0x7F;
 // without resending the screen [FW FUN_090fafba]. Never captured, never on glass.
 inline constexpr uint8_t kRowTextChars = 26;
 
-// Two-cell check box glyphs the OEM puts at the start of a toggle-list row [FW FUN_090fafba].
-inline constexpr char kGlyphBoxOn[]  = "\xB8\xB9";
-inline constexpr char kGlyphBoxOff[] = "\xA7\xA8";
+// Two-cell check box glyphs the OEM puts at the start of a toggle-list row [FW FUN_090fafba]:
+// bytes B8 B9 (on) and A7 A8 (off). Spelled as panel glyphs, U+F7B8 U+F7B9 and U+F7A7 U+F7A8
+// in UTF-8, so they survive the transliteration every builder applies (affa::toAscii): put
+// them in any text — showMenu, showMenuN, setMenuRow, a box — and the wire carries the bytes.
+inline constexpr char kGlyphBoxOn[]  = "\xEF\x9E\xB8\xEF\x9E\xB9";
+inline constexpr char kGlyphBoxOff[] = "\xEF\x9E\xA7\xEF\x9E\xA8";
 
 // ---------------------------------------------------------------------------
 // The text entry screen (speller): `21 03`, 166 bytes [FW FUN_090f9682, 090f9180, 090f948c]

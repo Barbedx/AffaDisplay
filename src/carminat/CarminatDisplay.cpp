@@ -177,10 +177,12 @@ Submitted CarminatDisplay::highlightItem(uint8_t row) {
   return submit(kIdSetText, d, sizeof(d), RenderSlot::Highlight);
 }
 
-// `29 01 <tag> 80 00 <tag+0x80> text 00` (FUN_090fafba). Raw bytes, not Ascii(): the check
-// box glyphs live above 0x7F. Not coalesced: two rows rewritten back to back are two frames.
+// `29 01 <tag> 80 00 <tag+0x80> text 00` (FUN_090fafba). Through Ascii() like every row; the
+// check box glyphs are panel glyphs and come out raw. Not coalesced: two rows rewritten back
+// to back are two frames.
 Submitted CarminatDisplay::setMenuRow(uint8_t tag, const char* text) {
-  const size_t tl = text ? std::strlen(text) : 0;
+  const Ascii t(text);
+  const size_t tl = t.len;
   if (tl > kRowTextChars) return Submitted::refused(Result::BadArgument);
   const uint8_t len = static_cast<uint8_t>(6 + tl + 1);
   uint8_t d[2 + 6 + kRowTextChars + 1] = {0};
@@ -192,7 +194,7 @@ Submitted CarminatDisplay::setMenuRow(uint8_t tag, const char* text) {
   d[5] = 0x80;
   d[6] = 0x00;
   d[7] = static_cast<uint8_t>(tag + 0x80);
-  if (tl) std::memcpy(d + 8, text, tl);
+  if (tl) std::memcpy(d + 8, t.buf, tl);
   return submit(kIdSetText, d, static_cast<uint8_t>(2 + len), RenderSlot::None,
                 /*coalesce=*/false);
 }
