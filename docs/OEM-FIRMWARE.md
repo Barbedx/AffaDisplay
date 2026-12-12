@@ -192,3 +192,12 @@ person at the glass (the panel ACKs what it does not draw):
 3. The same frame on `0x151` instead of `0x1F1`.
 
 A "no picture" from all three closes the question.
+
+### 5.2 Where the arrows live
+
+Not in the code image (no 288-byte picture table in it). The CD's
+`BDB_RENAULT_SH1_B26.2.DB` (1.2 MB) holds 48 × 48 1-bpp pictures in the firmware's record
+form (`30 30` + 288 bytes): one at offset `0x3A69E` renders as a drawing, so the format
+matches. The records are not all prefixed that way; extracting the full set (arrows,
+roundabouts, POI pictograms) is the next step and would give a ready-made icon set for
+`showNavPicture`.
