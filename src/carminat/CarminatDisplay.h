@@ -269,13 +269,19 @@ class CarminatDisplay final : public AffaDisplayBase {
   // [FW, not yet on glass]
   Submitted updateNavPicture(const carminat::NavPicture& pic);
 
-  // The street beside the guidance picture, `B3 52 …` on 0x151: up to 15 characters, the
-  // panel wraps them. `current` puts the OEM's ">" marker in front (the street being
-  // driven) and leaves 14. nullptr or "" sends the empty field the OEM sends off road.
-  // Longer text: BadArgument. `layout` is the picture's (the second byte is 0x40 | layout).
-  // [FW; the empty form is CAP navi start; a street is not yet on glass]
-  Submitted showNavStreet(const char* street, bool current = false,
-                          uint8_t layout = carminat::kNavLayoutGuidance);
+  // The street beside the guidance picture, `B3 52 <prefix field> street 00` on 0x151. The
+  // panel draws the prefix and then the street, and wraps a long one to a second row at a
+  // word (an OEM radio's "3" + "REPUBLIQUE PLACE DE LA", owner's photo).
+  //   prefix    up to kNavStreetPrefix characters ("3", a house number; ">" is the Becker
+  //             firmware's "street being driven"); nullptr or "" = none
+  //   maxChars  the street's limit: kNavStreetMax by default; pass kNavStreetChars (15, or
+  //             kNavStreetMarked with ">") for the Becker SH1 firmware's own cut
+  // nullptr or "" street with no prefix sends the empty frame the OEM sends off road.
+  // Past either limit: BadArgument. `layout` is the picture's (second byte 0x40 | layout).
+  // [glass: ">" + 14 on one row (v1.20.0-rc1); a long street's wrap is the photo, not ours]
+  Submitted showNavStreet(const char* street, const char* prefix = nullptr,
+                          uint8_t layout = carminat::kNavLayoutGuidance,
+                          uint8_t maxChars = carminat::kNavStreetMax);
 
   // Text rows with the 48x48 picture, the OEM way [FW FUN_090f76d8]. The firmware always
   // sends three row slots; how many the panel draws in this variant, and whether the text

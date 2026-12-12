@@ -410,6 +410,22 @@ asserted by `test_updateNavPicture_is_29_0B_and_the_fields`
 
 asserted by `test_showNavPicture_guidance_head_is_capture_verbatim`
 
+### `kNavStreetRepublique`
+
+> The other OEM radio's frame from the owner's photo: "3" in the prefix, 22 characters of
+> street the panel wraps over two rows.
+
+```
+151  10 28 B3 52 33 00 00 00    ....3...
+151  21 00 00 00 00 00 00 00
+151  22 00 00 00 00 52 45 50    .....REP
+151  23 55 42 4C 49 51 55 45    .UBLIQUE
+151  24 20 50 4C 41 43 45 20    . PLACE 
+151  25 44 45 20 4C 41 00 00    .DE LA..
+```
+
+asserted by `test_showNavStreet_takes_a_long_street_and_any_prefix`
+
 ### `kSetMenuRowBoxOn`
 
 > ---------------------------------------------------------------------------
@@ -521,4 +537,4 @@ asserted by `test_key_ack_id_is_computed_not_tabulated`, `test_registration_walk
 
 ---
 
-153 frames across 40 vectors.
+159 frames across 41 vectors.

@@ -606,17 +606,47 @@ void test_showNavStreet_empty_is_capture_verbatim(void) {
 void test_showNavStreet_puts_the_street_after_the_field(void) {
   Rig r;
   r.up();
-  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", /*current=*/true));
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", carminat::kNavStreetCurrent));
   pumpUntilIdle(r.d);
   expectFrames(r.link, kNavStreetLitomska, 5, "showNavStreet(\">LITOMSKA, ULIC\") [FW]");
 }
 
-void test_showNavStreet_refuses_a_street_past_the_field(void) {
+// The other OEM radio's frame from the owner's photo: "3" in the prefix, 22 characters of
+// street the panel wraps over two rows.
+const Frame kNavStreetRepublique[] = {
+    {0x151, 8, {0x10, 0x28, 0xB3, 0x52, '3', 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x22, 0x00, 0x00, 0x00, 0x00, 'R', 'E', 'P'}, false},
+    {0x151, 8, {0x23, 'U', 'B', 'L', 'I', 'Q', 'U', 'E'}, false},
+    {0x151, 8, {0x24, ' ', 'P', 'L', 'A', 'C', 'E', ' '}, false},
+    {0x151, 8, {0x25, 'D', 'E', ' ', 'L', 'A', 0x00, 0x00}, false},
+};
+
+void test_showNavStreet_takes_a_long_street_and_any_prefix(void) {
   Rig r;
   r.up();
-  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA"));                  // 15, no marker
-  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA", true));   // 14 after ">"
-  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1"));
+  ASSERT_RESULT(Ok, r.d.showNavStreet("REPUBLIQUE PLACE DE LA", "3"));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetRepublique, 6, "showNavStreet(\"3\", 22 chars)");
+}
+
+void test_showNavStreet_limits(void) {
+  Rig r;
+  r.up();
+  char longest[carminat::kNavStreetMax + 2];
+  std::memset(longest, 'A', sizeof(longest));
+  longest[carminat::kNavStreetMax] = 0;
+  ASSERT_RESULT(Ok, r.d.showNavStreet(longest));                              // the max
+  longest[carminat::kNavStreetMax] = 'A';
+  longest[carminat::kNavStreetMax + 1] = 0;
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet(longest));                     // one more
+  // the Becker firmware's own cut, as an option
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA", nullptr, carminat::kNavLayoutGuidance,
+                                      carminat::kNavStreetChars));
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1", nullptr,
+                                               carminat::kNavLayoutGuidance,
+                                               carminat::kNavStreetChars));
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("X", "123456789012345"));      // prefix 15
   drain(r.link);
 }
 
@@ -884,7 +914,8 @@ int main(int, char**) {
 #if AFFA_ENABLE_NAV
   RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
   RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);
-  RUN_TEST(test_showNavStreet_refuses_a_street_past_the_field);
+  RUN_TEST(test_showNavStreet_takes_a_long_street_and_any_prefix);
+  RUN_TEST(test_showNavStreet_limits);
   RUN_TEST(test_updateNavPicture_is_29_0B_and_the_fields);
   RUN_TEST(test_nav_header_fields_follow_the_firmware);
   RUN_TEST(test_showNavPicture_guidance_head_is_capture_verbatim);

@@ -77,7 +77,7 @@ opening repeats. All of this is implemented and capture-tested (`test_carminat_s
 | picture | `FUN_090f87a4` | `21 0B` · `[2]` mode (0 picture, 1 + text, 2 + text + number) · `[3]` number (never 0) · `[4..8]` 5-char text, `[9]` NUL · `[11]` layout (`12` guidance, `10` plain, `01` boot) · `[12..13]` 48 48 · 288-byte 48×48 1-bpp bitmap, MSB first | FW, CAP header, GLASS bitmap | `showNavPicture` |
 | picture text | `FUN_090f87a4` | `29 0B` mode number text[5] `00 00` (11 B) | FW | `updateNavPicture` |
 | **text with the picture** (beside? unproven) | `FUN_090f76d8`, `090f764c`; taken outside guidance (no `0x40` ZFFE flag) when the display-mode argument's bit 6 is set (`FUN_090f7be2`, `SET_DISPLAYMODE`), flag `0x10000` and a built-in picture index (`0x09001d8c`, table `0x090f71ec`) | `21 05 FF 50 90 49` · 26 × `00` · 3 rows, each centred in 17 cells and ended by `0D` (empty row = `0D`) · rest `00` (0x69 B); then `21 0B` with layout `10` | FW | `showTextBesidePicture` |
-| street | `FUN_090f72ae`, `090f76d8` | `B3 <40\|layout>` · 15-byte field (`3E 00` = ">" for the current street) · street ≤ 15 (14 after ">") · NUL | FW, CAP empty | `showNavStreet` |
+| street | `FUN_090f72ae`, `090f76d8` | `B3 <40\|layout>` · 15-byte **prefix** field (Becker: `3E 00` = ">" for the current street; another OEM radio: "3", a house number) · street · NUL. The panel draws prefix + street and wraps a long one to a 2nd row at a word (photo: "3REPUBLIQUE" / "PLACE DE LA"); the Becker firmware cuts at 15 (14 after ">") | FW, CAP empty, GLASS one row (">" + 14) | `showNavStreet(street, prefix)` |
 
 Which one when [FW `FUN_090f76d8`]: outside guidance (VDD flags without `0x40`) a text
 screen with a picture is the box above (rows from `SET_DISPITEM`, split at `##`); in
@@ -232,7 +232,7 @@ what has **not** been seen on glass yet, in the order worth trying:
 | call | frame | evidence so far |
 | --- | --- | --- |
 | `showTextBesidePicture` | `21 05 FF 50 90 49 …` rows + `21 0B` layout `10` | FW |
-| `showNavStreet("…", true)` | `B3 52 3E 00 00×13 street 00` after a guidance picture | FW; the empty form is CAP |
+| `showNavStreet("REPUBLIQUE PLACE DE LA", "3")` | `B3 52 '3' 00×14` + 22 chars + `00`: the wrap to a 2nd row | another radio's photo; ">" + 14 on one row is GLASS |
 | `showNavPicture({text, number})` | `21 0B` mode 1/2 + 5-char text | FW; mode 0 header is CAP + GLASS |
 | `updateNavPicture` | `29 0B …` | FW |
 | `NavPicture.layout = kNavLayoutPlain` | `[11] = 10` | FW |

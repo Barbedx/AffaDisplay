@@ -41,7 +41,7 @@ each screen. It has no menus, scrolling or key gestures. Keys arrive through `on
 | `showPopupText` / `hidePopup` | ✔ | — | — |
 | `showFullscreenText`, `showConfirmBox` / `selectBoxButton` | ✔ | — | — |
 | `showNavPicture` (48 × 48 mono, distance text, number) / `updateNavPicture` | ✔ | — | — |
-| `showNavStreet` (street beside the guidance picture) | ✔ | — | — |
+| `showNavStreet` (prefix + street beside the guidance picture, wraps to 2 rows) | ✔ | — | — |
 | `showTextBesidePicture` (3 × 17 rows beside the picture) | ✔ | — | — |
 | `setMenuRow` (one row in place), `showSpeller` / `moveSpellerCursor` (text entry) | ✔ | — | — |
 | keys, acknowledged on the wire | ✔ | ✔ | — |

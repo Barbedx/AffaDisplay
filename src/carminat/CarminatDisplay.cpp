@@ -588,19 +588,23 @@ Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
   return submit(kIdSetText, d, sizeof(d), RenderSlot::None, /*coalesce=*/false);
 }
 
-// `B3 <0x40|layout>` + the 15-byte field + the street + NUL (FUN_090f72ae): 18..33 bytes.
-Submitted CarminatDisplay::showNavStreet(const char* street, bool current, uint8_t layout) {
-  const size_t sl = street ? std::strlen(street) : 0;
-  if (sl > (current ? kNavStreetMarked : kNavStreetChars))
+// `B3 <0x40|layout>` + the 15-byte prefix field + the street + NUL (FUN_090f72ae).
+Submitted CarminatDisplay::showNavStreet(const char* street, const char* prefix, uint8_t layout,
+                                         uint8_t maxChars) {
+  const Ascii s(street);
+  const Ascii pre(prefix);
+  // Ascii() cuts silently at AFFA_TEXT_MAX - 1; a street that filled it may have been cut.
+  const bool cut = s.len >= AFFA_TEXT_MAX - 1 && street && std::strlen(street) > s.len;
+  if (cut || s.len > maxChars || s.len > kNavStreetMax || pre.len > kNavStreetPrefix)
     return Submitted::refused(Result::BadArgument);
-  const uint8_t len = static_cast<uint8_t>(2 + kNavStreetField + sl + 1);
-  uint8_t d[2 + 2 + kNavStreetField + kNavStreetChars + 1] = {0};
+  const uint8_t len = static_cast<uint8_t>(2 + kNavStreetField + s.len + 1);
+  uint8_t d[2 + 2 + kNavStreetField + kNavStreetMax + 1] = {0};
   d[0] = kPciFirstFrame;
   d[1] = len;
   d[2] = kCmdNavStreet;
   d[3] = static_cast<uint8_t>(0x40 | layout);
-  if (current) d[4] = kNavStreetMarker;
-  if (sl) std::memcpy(d + 4 + kNavStreetField, street, sl);
+  if (pre.len) std::memcpy(d + 4, pre.buf, pre.len);
+  if (s.len) std::memcpy(d + 4 + kNavStreetField, s.buf, s.len);
   return submit(kIdSetText, d, static_cast<uint8_t>(2 + len), RenderSlot::None,
                 /*coalesce=*/false);
 }

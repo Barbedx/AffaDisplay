@@ -2,6 +2,20 @@
 
 ## 2.1.0 — 2026-12-12
 
+### The street: any prefix, two rows
+
+On glass (v1.20.0-rc1) `B3 52 3E 00…` + "LITOMSKA, ULIC" showed ">LITOMSKA, ULIC" on one row:
+the panel draws the 15-byte field's string and then the street. Another OEM radio on the same
+panel shows "3" + "REPUBLIQUE PLACE DE LA" over two rows (owner's photo), wrapped by the panel
+at a word. So the field is a prefix (there, a house number) and the 15-character cut belongs
+to the Becker firmware, not to the panel.
+
+- **Breaking:** `showNavStreet(street, bool current, layout)` is now
+  `showNavStreet(street, prefix, layout, maxChars)`. `carminat::kNavStreetCurrent` (">") is
+  the old `current = true`.
+- The street may be up to `kNavStreetMax` (63 at the defaults: one inline job and one text
+  buffer); `maxChars = kNavStreetChars` (15) keeps the Becker cut. The prefix is up to 14.
+
 ### Text beside the picture
 
 `showTextBesidePicture(l1, l2, l3, bitmap, center)`: text rows with the 48 × 48 picture, the
