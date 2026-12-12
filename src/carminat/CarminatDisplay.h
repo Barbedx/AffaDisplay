@@ -277,6 +277,16 @@ class CarminatDisplay final : public AffaDisplayBase {
   Submitted showNavStreet(const char* street, bool current = false,
                           uint8_t layout = carminat::kNavLayoutGuidance);
 
+  // Up to three rows of text beside the 48x48 picture, the OEM way [FW FUN_090f76d8]: the
+  // `21 05` box in its picture variant (rows centred in 17 cells, joined by 0D), then the
+  // picture with layout kNavLayoutPlain. Every row ends in 0D, an empty one too (the
+  // firmware always walks three). Rows longer than
+  // kPictureTextCols: BadArgument. `center` = false sends them as given (the OEM centres
+  // only rows it flags). Two transfers; the result is the first refusal, else the picture's.
+  // [FW, not yet on glass]
+  Submitted showTextBesidePicture(const char* l1, const char* l2, const char* l3,
+                                  const uint8_t* bitmap, bool center = true);
+
   // The 14-byte header showNavPicture sends, for a caller that wants to see it.
   static bool buildNavHeader(const carminat::NavPicture& pic,
                              uint8_t (&out)[carminat::kNavHeaderBytes]);

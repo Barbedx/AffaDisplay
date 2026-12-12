@@ -242,6 +242,20 @@ inline constexpr uint8_t kNavStreetChars    = 15;
 inline constexpr uint8_t kNavStreetMarked   = 14;   // after the ">" marker
 inline constexpr uint8_t kNavStreetMarker   = 0x3E; // '>'
 
+// TEXT BESIDE THE PICTURE [FW FUN_090f76d8]: the OEM's screen with up to three rows next
+// to the 48x48 picture is the fullscreen box `21 05` in a picture variant, followed by the
+// picture with layout 0x10:
+//   21 05  [2] FF (no button)  [3] 50  [4] 90 (button count - 0x70)  [5] 49
+//   [6..31] 00   [32..] three rows, each centred in 17 cells and ended by 0D (an empty
+//                      row is just 0D); the rest 00
+//   then 21 0B … [11] 10 … bitmap
+// Without the picture the same rows are centred in 22 (kFullscreenCols). Guidance never uses
+// it: there the OEM shows only the street (B3) and the picture's 5-character text.
+inline constexpr uint8_t kBoxPictureFlags   = 0x50;  // [3] with the picture
+inline constexpr uint8_t kBoxPictureCount   = 0x70;  // subtracted from [4] with the picture
+inline constexpr uint8_t kPictureTextCols   = 17;
+inline constexpr uint8_t kPictureTextRows   = 3;
+
 // One navigation picture header, by field. Defaults: guidance layout, picture only.
 struct NavPicture {
   const char* text = nullptr;   // up to kNavTextChars; nullptr or "" = no text field

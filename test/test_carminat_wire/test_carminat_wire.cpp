@@ -790,6 +790,62 @@ void test_panel_glyphs_survive_every_builder(void) {
 }
 
 
+// Reassembles the next transfer on `id`, skipping other ids (they stay consumed).
+uint16_t takeTransfer(LoopbackLink<256>& link, uint32_t id, uint8_t* out, uint16_t cap) {
+  Frame f;
+  uint16_t want = 0, got = 0;
+  bool first = true;
+  while (link.takeSent(f)) {
+    if (f.id != id) continue;
+    if (first) {
+      want = static_cast<uint16_t>(((f.data[0] & 0x0F) << 8) | f.data[1]);
+      for (uint8_t i = 2; i < 8 && got < want && got < cap; ++i) out[got++] = f.data[i];
+      first = false;
+      continue;
+    }
+    for (uint8_t i = 1; i < 8 && got < want && got < cap; ++i) out[got++] = f.data[i];
+    if (got >= want) break;
+  }
+  return got;
+}
+
+#if AFFA_ENABLE_NAV
+void test_showTextBesidePicture_is_the_firmwares_box_then_picture(void) {
+  Rig r;
+  r.up();
+  uint8_t img[carminat::kNavBitmapBytes] = {0};
+  img[0] = 0x80;
+  ASSERT_RESULT(Ok, r.d.showTextBesidePicture("ROUTE", " CALCULATED", nullptr, img));
+  pumpUntilIdle(r.d);
+
+  // [FW FUN_090f76d8 + FUN_090f764c] the box: 0x69 bytes, rows centred in 17, joined by 0D.
+  uint8_t want[carminat::kFullscreenLength] = {0x21, 0x05, 0xFF, 0x50, 0x90, 0x49};
+  const char rows[] = "      ROUTE\r   CALCULATED\r\r";
+  std::memcpy(want + 32, rows, sizeof(rows) - 1);
+  uint8_t box[200];
+  TEST_ASSERT_EQUAL_UINT16(carminat::kFullscreenLength,
+                           takeTransfer(r.link, carminat::kIdSetText, box, sizeof(box)));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(want, box, sizeof(want), "box beside the picture [FW]");
+
+  // then the picture, layout 0x10, picture only.
+  uint8_t pic[400];
+  TEST_ASSERT_EQUAL_UINT16(302, takeTransfer(r.link, carminat::kIdNav, pic, sizeof(pic)));
+  const uint8_t head[] = {0x21, 0x0B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x30, 0x30};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(head, pic, sizeof(head), "picture layout 0x10 [FW]");
+  TEST_ASSERT_EQUAL_HEX8(0x80, pic[14]);
+}
+
+void test_showTextBesidePicture_refuses_a_row_past_17(void) {
+  Rig r;
+  r.up();
+  uint8_t img[carminat::kNavBitmapBytes] = {0};
+  ASSERT_RESULT(BadArgument, r.d.showTextBesidePicture("123456789012345678", nullptr, nullptr, img));
+  ASSERT_RESULT(Ok, r.d.showTextBesidePicture("12345678901234567", "A", "B", img, false));
+  drain(r.link);
+}
+#endif
+
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -821,6 +877,10 @@ int main(int, char**) {
   RUN_TEST(test_showSpeller_lays_out_the_firmware_fields);
   RUN_TEST(test_selectMenuItem_carries_the_items_glyph);
   RUN_TEST(test_panel_glyphs_survive_every_builder);
+#if AFFA_ENABLE_NAV
+  RUN_TEST(test_showTextBesidePicture_is_the_firmwares_box_then_picture);
+  RUN_TEST(test_showTextBesidePicture_refuses_a_row_past_17);
+#endif
 #if AFFA_ENABLE_NAV
   RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
   RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);

@@ -540,6 +540,43 @@ Submitted CarminatDisplay::showNavPicture(const NavPicture& pic, const uint8_t* 
                       bitmap, kNavBitmapBytes, opt);
 }
 
+// The box first, then the picture, as FUN_090f76d8 sends them. The rows are centred the
+// firmware's way (FUN_090f764c: leading spaces stripped, (17 - len) / 2 spaces in front) and
+// followed by 0D, all three rows, empty ones too; the rest of the 0x69-byte box stays 00.
+Submitted CarminatDisplay::showTextBesidePicture(const char* l1, const char* l2, const char* l3,
+                                                 const uint8_t* bitmap, bool center) {
+  if (!bitmap) return Submitted::refused(Result::BadArgument);
+  const char* rows[kPictureTextRows] = {l1, l2, l3};
+  uint8_t p[2 + kFullscreenLength] = {0};
+  p[0] = kPciFirstFrame;
+  p[1] = kFullscreenLength;
+  p[2] = kCmdScreen;
+  p[3] = kScreenFullscreen;
+  p[4] = kBoxNoSelection;
+  p[5] = kBoxPictureFlags;
+  p[6] = static_cast<uint8_t>(0 - kBoxPictureCount);   // no buttons: 0x90
+  p[7] = kBoxHeaderByte5;
+  size_t q = 2 + kFullscreenTextAt;
+  for (const char* r : rows) {
+    const Ascii s(r);
+    size_t lead = 0;
+    while (lead < s.len && s.buf[lead] == ' ') ++lead;
+    const size_t n = s.len - lead;
+    if (n > kPictureTextCols) return Submitted::refused(Result::BadArgument);
+    if (n == 0) { p[q++] = kLineSeparator; continue; }   // the firmware's 0D for an empty row
+    const size_t pad = center ? (kPictureTextCols - n) / 2 : 0;
+    for (size_t i = 0; i < pad; ++i) p[q++] = ' ';
+    std::memcpy(p + q, s.buf + lead, n);
+    q += n;
+    p[q++] = kLineSeparator;
+  }
+  const Submitted box = submit(kIdSetText, p, sizeof(p), RenderSlot::Fullscreen);
+  if (!box.ok()) return box;
+  NavPicture pic;
+  pic.layout = kNavLayoutPlain;
+  return showNavPicture(pic, bitmap);
+}
+
 // `29 0B` + the nine field bytes: 11 bytes, a first frame and one consecutive frame.
 Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
   uint8_t d[2 + kNavTextUpdateBytes];

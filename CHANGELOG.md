@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-12
+
+### Text beside the picture
+
+`showTextBesidePicture(l1, l2, l3, bitmap, center)`: up to three rows next to the 48 × 48
+picture, the way the OEM navigation firmware draws them (`FUN_090f76d8`). It is the `21 05`
+box in its picture variant — `[3] 50`, `[4] 90` (button count − 0x70), rows centred in 17
+cells, each ended by `0D` — followed by the picture with layout `10`. In guidance the OEM
+does not use it: there it shows only the street (`showNavStreet`, ≤ 15 characters, wrapped
+by the panel) and the picture's 5-character text. Two exact-byte host tests. Not yet on
+glass.
+
 ## 2.0.0 — 2026-12-12
 
 ### The navigation screen, from the OEM's own firmware
