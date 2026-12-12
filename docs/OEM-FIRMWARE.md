@@ -88,7 +88,7 @@ Sequence in guidance [CAP navi start]: fullscreen box "The route is being calcul
 | frame | builder | layout | status | library |
 | --- | --- | --- | --- | --- |
 | list (2 rows) | `FUN_090fb424`, `090fb834` | `21 01 [2]selected tag [3]glyph [4]thumb 00 [6]80\|count FF [8]arrows` · title 27 B · `[35]` first item · items: tag + 26 chars | FW CAP GLASS | `showMenu`, `showMenuIcon` |
-| list (N items) | `FUN_090fa19e` | as above, items `00 01 02…`; 8+ items exceed 0xFE and go out `EB`+`EC` | FW, CAP ≤ 6 | `showMenuN` (≤ 10) |
+| list (N items) | `FUN_090fa19e` | as above, items `00 01 02…`; at most **10** (its buffer is 0x141 bytes: 0x25 + 10 × 27 fits, 11 does not). 8+ items exceed the ICB link's 0xFE and travel `EB`+`EC`, reassembled into one message; on the panel bus it is one ISO-TP transfer like any list | FW, CAP ≤ 6 | `showMenuN` (≤ 10, one transfer) |
 | arrows `[8]` | `FUN_090fb424` | `03` both, `|04` nothing below, `|08` nothing above | FW CAP GLASS | `kScroll*` |
 | row highlight | `FUN_090fa640`, `090fb148` | `29 01 <tag> <80 or icon> 00 00 00` | FW CAP GLASS | `highlightItem`, `selectMenuItem` |
 | **row rewrite** | `FUN_090fafba` | `29 01 <tag> 80 00 <tag+80> text 00` — the row's new text with the highlight | FW | `setMenuRow` |
@@ -209,11 +209,31 @@ person at the glass (the panel ACKs what it does not draw):
 
 A "no picture" from all three closes the question.
 
-### 5.2 Where the arrows live
+### 5.2 Where the arrows live (not pursued)
 
 Not in the code image (no 288-byte picture table in it). The CD's
 `BDB_RENAULT_SH1_B26.2.DB` (1.2 MB) holds 48 × 48 1-bpp pictures in the firmware's record
 form (`30 30` + 288 bytes): one at offset `0x3A69E` renders as a drawing, so the format
 matches. The records are not all prefixed that way; extracting the full set (arrows,
-roundabouts, POI pictograms) is the next step and would give a ready-made icon set for
-`showNavPicture`.
+roundabouts, POI pictograms) was dropped (owner, 2026-12-12): applications draw their own pictures; the
+finding that matters is the picture's text field.
+
+## 6. State (2.0.0, 2026-12-12)
+
+Released as AffaDisplay **v2.0.0**. Everything in §3 has a builder in the library; this is
+what has **not** been seen on glass yet, in the order worth trying:
+
+| call | frame | evidence so far |
+| --- | --- | --- |
+| `showNavStreet("…", true)` | `B3 52 3E 00 00×13 street 00` after a guidance picture | FW; the empty form is CAP |
+| `showNavPicture({text, number})` | `21 0B` mode 1/2 + 5-char text | FW; mode 0 header is CAP + GLASS |
+| `updateNavPicture` | `29 0B …` | FW |
+| `NavPicture.layout = kNavLayoutPlain` | `[11] = 10` | FW |
+| `setMenuRow` + `kGlyphBoxOn/Off` | `29 01 <tag> 80 00 <tag+80> text`, glyphs `B8 B9`/`A7 A8` | FW |
+| `selectMenuItem(i, icon)` | the glyph resent per highlight | FW; the glyph table is GLASS |
+| `showSpeller`, `moveSpellerCursor` | `21 03`, `29 03` | FW |
+| `showMenuN` with 7–10 items | one transfer | FW says 10 is the OEM limit; CAP ≤ 6 |
+
+Not built and not planned: the radio MCU's unknowns (`1C1 02 64 0F`, `3AF B9 01`,
+`3CF 61 11 01`, `54 01`, the `25` tick's meaning), and any graphics beyond the 48 × 48
+picture (§5.1 lists the three probes that would settle it).
