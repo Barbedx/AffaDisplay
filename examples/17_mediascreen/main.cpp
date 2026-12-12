@@ -113,7 +113,7 @@ uint32_t g_nextFrameMs = 0, g_sceneFrame = 0, g_uptimeS = 0, g_nextSecondMs = 0;
 media::Bars g_bars; media::Vu g_vu; media::Wave g_wave;
 media::Stars g_stars; media::Bounce g_bounce; media::Eyes g_eyes;
 
-// Double buffered: showNavBitmap BORROWS until the ticket completes, so drawing into the
+// Double buffered: showNavPicture BORROWS until the ticket completes, so drawing into the
 // buffer still being transmitted would tear the image on the wire.
 uint8_t  g_frame[2][media::kBytes];
 uint8_t  g_custom[media::kBytes];        // whatever the browser's editor drew
@@ -584,7 +584,7 @@ void pushFrame() {
   // An identical image is 44 CAN frames spent redrawing pixels that have not moved.
   if (!g_forceFrame && g_everSent &&
       memcmp(buf, g_frame[g_drawInto ^ 1], media::kBytes) == 0) return;
-  const affa::Submitted nav = g_carminat->showNavBitmap(buf);
+  const affa::Submitted nav = g_carminat->showNavPicture(affa::carminat::NavPicture{}, buf);
   if (!nav) { ++g_fail; return; }
   g_navTicket = nav.ticket;
   g_navBusy = true; g_forceFrame = false; g_everSent = true;

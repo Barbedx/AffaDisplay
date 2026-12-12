@@ -232,31 +232,29 @@ class CarminatDisplay final : public AffaDisplayBase {
   // The pane is a LAYER. It survives a menu, an info menu draws alongside it, and it can be
   // replaced underneath an open popup — so this is a widget you set once and update, not a
   // screen you switch to. [BENCH 2026-08-05]
-  Submitted showNavBitmap(const uint8_t* bitmap);
+  //
+  // `pic` fills the header the way the OEM navigation firmware does (carminat::NavPicture,
+  // the field map is beside kNavHeaderBytes): the 5-character text field and the number are
+  // drawn only when given, the layout byte says guidance (0x12, the default) or not.
+  // Text longer than kNavTextChars, or a number above 255: BadArgument.
+  Submitted showNavPicture(const carminat::NavPicture& pic, const uint8_t* bitmap);
 
-  // THE SAME TRANSFER WITH THE HEADER EXPOSED — 14 bytes the caller supplies, in place of
-  // carminat::kNavHeader. `bitmap` is still the 288-byte image, and both are copied.
-  //
-  // WHY RAW BYTES AND NOT NAMED PARAMETERS. Ten of those fourteen are UNMEASURED:
-  //
-  //   [2] [3]    `00 25` — unknown, possibly one 16-bit field
-  //   [4..10]    `41 42 43 44 45 46 00` — a seven-byte slot holding "ABCDEF\0" in the
-  //              capture, and CONFIRMED NOT TO BE TEXT: ASCII written here draws nothing
-  //   [11]       `01` — unknown, format or bit depth
-  //
-  // showMenuIcon() got named parameters because a bench sweep had already established what
-  // its two bytes DO. Naming these would be inventing vocabulary for bytes nobody has
-  // measured, which is the mistake docs/NOTES.md keeps warning about. When a sweep
-  // settles one, it earns a name and a constant, exactly as kMenuIcon* did.
-  //
-  // WHAT PROMPTED IT (owner, 2026-08-08): a stripe appears on the nav pane after a display
-  // power-cycle followed by setText and then a bitmap, and no capture holds a second mode.
-  // A byte in this header is the first suspect and there was no way to ask.
-  //
-  // [12] [13] are the geometry and MUST stay 48/48: the declared ISO-TP length is computed
-  // from kNavBitmapBytes, so a header claiming a different size describes a payload that is
-  // not there. Sweep [2], [3], [4..10] and [11]; leave the last two alone.
-  Submitted showNavBitmapWithHeader(const uint8_t* header, const uint8_t* bitmap);
+  // The picture's text and number alone, `29 0B …` on 0x151, without resending the bitmap:
+  // what the OEM sends when only the distance changes. Same field rules as showNavPicture.
+  // [FW, not yet on glass]
+  Submitted updateNavPicture(const carminat::NavPicture& pic);
+
+  // The street beside the guidance picture, `B3 52 …` on 0x151: up to 15 characters, the
+  // panel wraps them. `current` puts the OEM's ">" marker in front (the street being
+  // driven) and leaves 14. nullptr or "" sends the empty field the OEM sends off road.
+  // Longer text: BadArgument. `layout` is the picture's (the second byte is 0x40 | layout).
+  // [FW; the empty form is CAP navi start; a street is not yet on glass]
+  Submitted showNavStreet(const char* street, bool current = false,
+                          uint8_t layout = carminat::kNavLayoutGuidance);
+
+  // The 14-byte header showNavPicture sends, for a caller that wants to see it.
+  static bool buildNavHeader(const carminat::NavPicture& pic,
+                             uint8_t (&out)[carminat::kNavHeaderBytes]);
 
   // `25 00 00 00` / `25 00 03 00` — the OEM alternates these at 820 ms while the nav screen
   // is up, with nothing else on the bus. Almost certainly the blink of a flashing element.

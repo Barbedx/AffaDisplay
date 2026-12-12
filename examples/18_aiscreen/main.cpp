@@ -236,7 +236,7 @@ void pushPaneFrame() {
 
   // BORROWED UNTIL THE TICKET COMPLETES, which is why there are two buffers: drawing into
   // the one still being transmitted would tear the image on the wire.
-  const affa::Submitted s = g_display.showNavBitmap(buf);
+  const affa::Submitted s = g_display.showNavPicture(affa::carminat::NavPicture{}, buf);
   if (!s) return;
   ++g_paneFrames;
   g_paneTicket = s.ticket;

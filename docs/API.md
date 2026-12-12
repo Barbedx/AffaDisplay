@@ -62,7 +62,7 @@ else                                                  { /* s.result says why */ 
 - Renders only enqueue. Nothing in the library sleeps or waits for an ACK.
 - `supports(Feature)` says whether a call will do anything on this panel with this build;
   `panelGeometry()` says how much fits (§6).
-- `showNavBitmap()`, `showMenuN()`, `enqueueExternal()` and `enqueueSplit()` copy their data
+- `showNavPicture()`, `showMenuN()`, `enqueueExternal()` and `enqueueSplit()` copy their data
   into one of `AFFA_BULK_SLOTS` pool slots, so your buffer is free when the call returns.
 
 ---

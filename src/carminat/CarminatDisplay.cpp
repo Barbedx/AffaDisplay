@@ -426,28 +426,83 @@ Submitted CarminatDisplay::showMenuN(const char* title, const char* const* items
 #if AFFA_ENABLE_NAV
 // The navigation pane. `21 0B` is kCmdScreen with its own screen type, on kIdNav instead of
 // kIdSetText — the same command family as the menu and the fullscreen screen, which is why
-// the header opens the way it does.
+// the header opens the way it does. The header's fields are the OEM navigation firmware's
+// (CarminatConstants.h, beside kNavHeaderBytes).
 //
 // Header and image are both copied into the long-payload pool by enqueueSplit(), so the
 // caller may change or free the bitmap as soon as this returns.
-Submitted CarminatDisplay::showNavBitmap(const uint8_t* bitmap) {
-  return showNavBitmapWithHeader(kNavHeader, bitmap);
+namespace {
+// Mode, number and the 5-character text field: header bytes [2..10], and the same nine
+// bytes after `29 0B` in the text-only update. As the firmware fills them (FUN_090f87a4):
+// mode 1 when there is text, 2 when there is a number, and a number of 0 goes out as 1.
+bool fillNavFields(const NavPicture& pic, uint8_t* p) {
+  const size_t tl = pic.text ? std::strlen(pic.text) : 0;
+  if (tl > kNavTextChars || pic.number > 255) return false;
+  std::memset(p, 0, 9);
+  p[0] = kNavModePicture;
+  if (tl) { p[0] = kNavModeText; std::memcpy(p + 2, pic.text, tl); }
+  if (pic.number >= 0) {
+    p[0] = kNavModeNumber;
+    p[1] = static_cast<uint8_t>(pic.number == 0 ? 1 : pic.number);
+  }
+  return true;
+}
+}  // namespace
+
+bool CarminatDisplay::buildNavHeader(const NavPicture& pic, uint8_t (&out)[kNavHeaderBytes]) {
+  std::memset(out, 0, sizeof(out));
+  out[0] = kCmdScreen;
+  out[1] = kScreenNav;
+  if (!fillNavFields(pic, out + 2)) return false;
+  out[11] = pic.layout;
+  out[12] = static_cast<uint8_t>(kNavWidth);
+  out[13] = static_cast<uint8_t>(kNavHeight);
+  return true;
 }
 
-Submitted CarminatDisplay::showNavBitmapWithHeader(const uint8_t* header,
-                                                   const uint8_t* bitmap) {
-  if (!header || !bitmap) return Submitted::refused(Result::BadArgument);
+Submitted CarminatDisplay::showNavPicture(const NavPicture& pic, const uint8_t* bitmap) {
+  if (!bitmap) return Submitted::refused(Result::BadArgument);
+  uint8_t header[kNavHeaderBytes];
+  if (!buildNavHeader(pic, header)) return Submitted::refused(Result::BadArgument);
 
-  uint8_t prefix[2 + sizeof(kNavHeader)];
-  constexpr uint16_t kDeclared = sizeof(kNavHeader) + kNavBitmapBytes;   // 302
+  uint8_t prefix[2 + kNavHeaderBytes];
+  constexpr uint16_t kDeclared = kNavHeaderBytes + kNavBitmapBytes;      // 302
   static_assert(kDeclared == 302, "the OEM declares 302 bytes on 0x1F1");
   prefix[0] = static_cast<uint8_t>(kPciFirstFrame | (kDeclared >> 8));   // 0x11
   prefix[1] = static_cast<uint8_t>(kDeclared & 0xFF);                    // 0x2E
-  std::memcpy(prefix + 2, header, sizeof(kNavHeader));
+  std::memcpy(prefix + 2, header, sizeof(header));
 
   TxOptions opt;                    // RenderSlot::None: enqueueSplit refuses anything else
   return enqueueSplit(kIdNav, prefix, static_cast<uint8_t>(sizeof(prefix)),
                       bitmap, kNavBitmapBytes, opt);
+}
+
+// `29 0B` + the nine field bytes: 11 bytes, a first frame and one consecutive frame.
+Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
+  uint8_t d[2 + kNavTextUpdateBytes];
+  d[0] = kPciFirstFrame;
+  d[1] = kNavTextUpdateBytes;
+  d[2] = kCmdHilite;
+  d[3] = kScreenNav;
+  if (!fillNavFields(pic, d + 4)) return Submitted::refused(Result::BadArgument);
+  return submit(kIdSetText, d, sizeof(d), RenderSlot::None, /*coalesce=*/false);
+}
+
+// `B3 <0x40|layout>` + the 15-byte field + the street + NUL (FUN_090f72ae): 18..33 bytes.
+Submitted CarminatDisplay::showNavStreet(const char* street, bool current, uint8_t layout) {
+  const size_t sl = street ? std::strlen(street) : 0;
+  if (sl > (current ? kNavStreetMarked : kNavStreetChars))
+    return Submitted::refused(Result::BadArgument);
+  const uint8_t len = static_cast<uint8_t>(2 + kNavStreetField + sl + 1);
+  uint8_t d[2 + 2 + kNavStreetField + kNavStreetChars + 1] = {0};
+  d[0] = kPciFirstFrame;
+  d[1] = len;
+  d[2] = kCmdNavStreet;
+  d[3] = static_cast<uint8_t>(0x40 | layout);
+  if (current) d[4] = kNavStreetMarker;
+  if (sl) std::memcpy(d + 4 + kNavStreetField, street, sl);
+  return submit(kIdSetText, d, static_cast<uint8_t>(2 + len), RenderSlot::None,
+                /*coalesce=*/false);
 }
 
 // `25 00 00 00` / `25 00 03 00`. The OEM alternates these at 820 ms while the nav screen is

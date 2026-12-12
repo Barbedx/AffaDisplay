@@ -215,7 +215,7 @@ enum class Feature : uint8_t {
   Fullscreen,   // showFullscreenText
   ConfirmBox,   // showConfirmBox
   InfoPopup,    // showInfoPopup
-  NavBitmap,    // showNavBitmap / navTick — the Carminat 48x48 pane on 0x1F1
+  NavBitmap,    // showNavPicture / updateNavPicture / showNavStreet / navTick — the Carminat 48x48 pane on 0x1F1
   KeyTx,        // this panel family has a key-transmit id, so pressKey(..., Wire) can
                 // put a frame on the bus
 };

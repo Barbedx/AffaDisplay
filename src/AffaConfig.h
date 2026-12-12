@@ -89,7 +89,7 @@
 #  define AFFA_ENABLE_BIGMENU 1
 #endif
 
-// The Carminat navigation pane: showNavBitmap() and navTick(). 48x48 monochrome on 0x1F1,
+// The Carminat navigation pane: showNavPicture(), updateNavPicture(), showNavStreet() and navTick(). 48x48 monochrome on 0x1F1,
 // decoded from the OEM's own transfer and confirmed rendering on the bench 2026-08-05.
 //
 // It is an INDEPENDENT LAYER, not a screen mode — the info menu draws with it and it can be

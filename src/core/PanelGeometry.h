@@ -52,7 +52,7 @@ struct PanelGeometry {
   uint8_t fullRows       = 0;
   uint8_t fullRowChars   = 0;
 
-  // The monochrome pane — showNavBitmap(). An INDEPENDENT LAYER, not a screen mode.
+  // The monochrome pane — showNavPicture(). An INDEPENDENT LAYER, not a screen mode.
   uint8_t imageWidth     = 0;
   uint8_t imageHeight    = 0;
 

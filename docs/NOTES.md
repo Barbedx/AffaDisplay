@@ -49,17 +49,18 @@ behaviour went with the rest of the behavioural suite; this paragraph is now the
 
 Closing it needs a cluster on a bench, or an owner's ruling.
 
-### 1.2 Ten of the fourteen nav-header bytes
+### 1.2 The navigation screen: read from the OEM firmware, not yet on glass  [2.0]
 
-`carminat::kNavHeader` is sent verbatim because verbatim is what renders. `[0] [1]` are the
-command, `[12] [13]` are the 48 × 48 geometry, and the other ten are unmeasured. Bytes
-`[4..10]` held `"ABCDEF\0"` in the capture and are **confirmed not to be text** — ASCII
-written there puts nothing on the glass.
+Until 1.4 ten of the fourteen nav-header bytes were unmeasured, and `[4..10]` (`"ABCDEF\0"`
+in the boot capture) were "confirmed not to be text". The OEM's own builder settles them:
+the Carminat 5000's navigation firmware builds every panel frame it sends, and
+`docs/OEM-FIRMWARE.md` maps its code to the bytes. `[2]` is a mode, and with mode 0 (the
+boot frame) the text field is not drawn; that is why ASCII there showed nothing.
 
-No example sweeps these bytes yet: `showNavBitmapWithHeader()` is the call to sweep them with,
-one byte at a time. There is no automated sweep, because **the panel ACKs a screen
-it never lights** — 256 scripted steps produce 256 rows of `ok` and no information. The
-oracle is a person looking at glass.
+What is **not** yet on glass: a header with mode 1/2 and a distance text, `29 0B`
+(`updateNavPicture`), and `B3 52` with a street (`showNavStreet`). The empty `B3 52` and the
+guidance header are capture-verbatim. **The panel ACKs a screen it never lights**, so the
+oracle stays a person looking at glass.
 
 ### 1.3 The `0x7F` text-plus-icons flavour
 

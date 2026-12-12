@@ -240,7 +240,7 @@ void test_the_nav_image_is_copied_so_the_caller_may_reuse_it(void) {
   uint8_t want[sizeof(img)];
   std::memcpy(want, img, sizeof(img));
 
-  ASSERT_RESULT(Ok, r.d.showNavBitmap(img));
+  ASSERT_RESULT(Ok, r.d.showNavPicture(carminat::NavPicture{}, img));
   std::memset(img, 0xFF, sizeof(img));          // the caller reuses its buffer at once
   r.ownerPumps();
 
@@ -260,7 +260,7 @@ void test_a_nav_image_from_another_task_crosses_as_a_copy(void) {
   std::memcpy(want, img, sizeof(img));
 
   g_task = kForeign;
-  const Submitted s = r.d.showNavBitmap(img);
+  const Submitted s = r.d.showNavPicture(carminat::NavPicture{}, img);
   TEST_ASSERT_TRUE(s.ok());
   std::memset(img, 0x00, sizeof(img));          // a web handler's stack, gone
   r.ownerPumps();
@@ -278,23 +278,23 @@ void test_the_pool_refuses_past_its_slots_and_gets_them_back(void) {
   uint8_t img[carminat::kNavBitmapBytes] = {0};
 
   // Nothing is polled, so every accepted render still holds its slot.
-  for (uint8_t i = 0; i < AFFA_BULK_SLOTS; ++i) ASSERT_RESULT(Ok, r.d.showNavBitmap(img));
-  const Submitted over = r.d.showNavBitmap(img);
+  for (uint8_t i = 0; i < AFFA_BULK_SLOTS; ++i) ASSERT_RESULT(Ok, r.d.showNavPicture(carminat::NavPicture{}, img));
+  const Submitted over = r.d.showNavPicture(carminat::NavPicture{}, img);
   TEST_ASSERT_FALSE_MESSAGE(over.ok(), "every slot is in flight");
   TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(Result::QueueFull),
                           static_cast<uint8_t>(over.result));
 
   r.ownerPumps();                               // both complete; both slots come back
-  ASSERT_RESULT(Ok, r.d.showNavBitmap(img));
+  ASSERT_RESULT(Ok, r.d.showNavPicture(carminat::NavPicture{}, img));
 }
 
 void test_an_aborted_long_render_returns_its_slot(void) {
   Rig r;
   r.up();
   uint8_t img[carminat::kNavBitmapBytes] = {0};
-  for (uint8_t i = 0; i < AFFA_BULK_SLOTS; ++i) ASSERT_RESULT(Ok, r.d.showNavBitmap(img));
+  for (uint8_t i = 0; i < AFFA_BULK_SLOTS; ++i) ASSERT_RESULT(Ok, r.d.showNavPicture(carminat::NavPicture{}, img));
   TEST_ASSERT_EQUAL_UINT8(AFFA_BULK_SLOTS, r.d.abortPending());
-  ASSERT_RESULT(Ok, r.d.showNavBitmap(img));    // the drop released them
+  ASSERT_RESULT(Ok, r.d.showNavPicture(carminat::NavPicture{}, img));    // the drop released them
 }
 #endif  // AFFA_ENABLE_NAV
 

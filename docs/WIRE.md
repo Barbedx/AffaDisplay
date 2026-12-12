@@ -361,6 +361,55 @@ asserted by `test_showConfirmBox_is_a_one_button_box`
 
 asserted by `test_showInfoPopup_is_three_messages_space_padded`, `test_showInfoMenu_default_cells_is_the_oem_8_cell_frame`, `test_showInfoRow_is_one_of_the_menus_rows`
 
+### `kNavStreetEmpty`
+
+> [CAP-VERBATIM] "navi start.csv" 19174274: the street frame with no street (off road).
+
+```
+151  10 12 B3 52 00 00 00 00
+151  21 00 00 00 00 00 00 00
+151  22 00 00 00 00 00 00 00
+```
+
+asserted by `test_showNavStreet_empty_is_capture_verbatim`
+
+### `kNavStreetLitomska`
+
+> [FW] FUN_090f72ae: ">" marker, then 14 characters after the 15-byte field, then NUL.
+
+```
+151  10 20 B3 52 3E 00 00 00
+151  21 00 00 00 00 00 00 00
+151  22 00 00 00 00 4C 49 54    .....LIT
+151  23 4F 4D 53 4B 41 ' '    .OMSKA..
+151  24 55 4C 49 43 00 00 00    .ULIC...
+```
+
+asserted by `test_showNavStreet_puts_the_street_after_the_field`
+
+### `kNavUpdate300m`
+
+> [FW] FUN_090f87a4, the text-only form: `29 0B mode number text[5] 00 00`.
+
+```
+151  10 0B 29 0B 02 03 33 30    ......30
+151  21 30 6D 00 00 00 00 00    .0m.....
+```
+
+asserted by `test_updateNavPicture_is_29_0B_and_the_fields`
+
+### `kNavGuidanceHead`
+
+> [CAP-VERBATIM] "navi start.csv" 19274192: the guidance picture's first three frames.
+
+```
+1F1  11 2E 21 0B 00 00 00 00
+1F1  21 00 00 00 00 00 12 30
+1F1  22 30 00 00 00 00 00 00
+```
+
+asserted by `test_showNavPicture_guidance_head_is_capture_verbatim`
+
 ## `test_updatelist_wire`
 
 ### `kRegister`
@@ -448,4 +497,4 @@ asserted by `test_key_ack_id_is_computed_not_tabulated`, `test_registration_walk
 
 ---
 
-137 frames across 34 vectors.
+150 frames across 38 vectors.

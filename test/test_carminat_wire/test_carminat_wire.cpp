@@ -560,6 +560,109 @@ void test_info_geometry_reports_8_cells(void) {
   TEST_ASSERT_EQUAL_UINT8(8, r.d.panelGeometry().infoCells);
 }
 
+
+// ---------------------------------------------------------------------------
+// The navigation screen, as the OEM navigation firmware builds it (2.0)
+// ---------------------------------------------------------------------------
+#if AFFA_ENABLE_NAV
+// [CAP-VERBATIM] "navi start.csv" 19174274: the street frame with no street (off road).
+const Frame kNavStreetEmpty[] = {
+    {0x151, 8, {0x10, 0x12, 0xB3, 0x52, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+};
+
+// [FW] FUN_090f72ae: ">" marker, then 14 characters after the 15-byte field, then NUL.
+const Frame kNavStreetLitomska[] = {
+    {0x151, 8, {0x10, 0x20, 0xB3, 0x52, 0x3E, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x22, 0x00, 0x00, 0x00, 0x00, 'L', 'I', 'T'}, false},
+    {0x151, 8, {0x23, 'O', 'M', 'S', 'K', 'A', ',', ' '}, false},
+    {0x151, 8, {0x24, 'U', 'L', 'I', 'C', 0x00, 0x00, 0x00}, false},
+};
+
+// [FW] FUN_090f87a4, the text-only form: `29 0B mode number text[5] 00 00`.
+const Frame kNavUpdate300m[] = {
+    {0x151, 8, {0x10, 0x0B, 0x29, 0x0B, 0x02, 0x03, '3', '0'}, false},
+    {0x151, 8, {0x21, '0', 'm', 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+};
+
+// [CAP-VERBATIM] "navi start.csv" 19274192: the guidance picture's first three frames.
+const Frame kNavGuidanceHead[] = {
+    {0x1F1, 8, {0x11, 0x2E, 0x21, 0x0B, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x1F1, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x30}, false},
+    {0x1F1, 8, {0x22, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+};
+
+void test_showNavStreet_empty_is_capture_verbatim(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet(nullptr));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetEmpty, 3, "showNavStreet(empty) [CAP-VERBATIM]");
+}
+
+void test_showNavStreet_puts_the_street_after_the_field(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", /*current=*/true));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetLitomska, 5, "showNavStreet(\">LITOMSKA, ULIC\") [FW]");
+}
+
+void test_showNavStreet_refuses_a_street_past_the_field(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA"));                  // 15, no marker
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA", true));   // 14 after ">"
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1"));
+  drain(r.link);
+}
+
+void test_updateNavPicture_is_29_0B_and_the_fields(void) {
+  Rig r;
+  r.up();
+  carminat::NavPicture p;
+  p.text = "300m";
+  p.number = 3;
+  ASSERT_RESULT(Ok, r.d.updateNavPicture(p));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavUpdate300m, 2, "updateNavPicture(\"300m\", 3) [FW]");
+}
+
+void test_nav_header_fields_follow_the_firmware(void) {
+  uint8_t h[carminat::kNavHeaderBytes];
+  carminat::NavPicture p;                               // guidance, picture only
+  TEST_ASSERT_TRUE(CarminatDisplay::buildNavHeader(p, h));
+  const uint8_t guidance[] = {0x21, 0x0B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x30, 0x30};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(guidance, h, sizeof(h), "[CAP] navi start header");
+
+  p.text = "1.2km";                                     // text alone: mode 1
+  TEST_ASSERT_TRUE(CarminatDisplay::buildNavHeader(p, h));
+  TEST_ASSERT_EQUAL_HEX8(carminat::kNavModeText, h[2]);
+  TEST_ASSERT_EQUAL_STRING_LEN("1.2km", reinterpret_cast<const char*>(h + 4), 5);
+  TEST_ASSERT_EQUAL_HEX8(0x00, h[9]);
+
+  p.number = 0;                                         // a number: mode 2, 0 goes out as 1
+  TEST_ASSERT_TRUE(CarminatDisplay::buildNavHeader(p, h));
+  TEST_ASSERT_EQUAL_HEX8(carminat::kNavModeNumber, h[2]);
+  TEST_ASSERT_EQUAL_HEX8(0x01, h[3]);
+
+  p.text = "123456";                                    // past the 5-character field
+  TEST_ASSERT_FALSE(CarminatDisplay::buildNavHeader(p, h));
+}
+
+void test_showNavPicture_guidance_head_is_capture_verbatim(void) {
+  Rig r;
+  r.up();
+  uint8_t img[carminat::kNavBitmapBytes] = {0};
+  ASSERT_RESULT(Ok, r.d.showNavPicture(carminat::NavPicture{}, img));
+  pumpUntilIdle(r.d);
+  for (const Frame& want : kNavGuidanceHead) affatest::expectFrame(r.link, want, "nav head");
+  drain(r.link);
+}
+#endif  // AFFA_ENABLE_NAV
+
 // ---------------------------------------------------------------------------
 
 void setUp(void) {}
@@ -588,5 +691,13 @@ int main(int, char**) {
   RUN_TEST(test_showInfoMenu_refuses_a_cell_count_out_of_range);
   RUN_TEST(test_showInfoRow_is_one_of_the_menus_rows);
   RUN_TEST(test_info_geometry_reports_8_cells);
+#if AFFA_ENABLE_NAV
+  RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
+  RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);
+  RUN_TEST(test_showNavStreet_refuses_a_street_past_the_field);
+  RUN_TEST(test_updateNavPicture_is_29_0B_and_the_fields);
+  RUN_TEST(test_nav_header_fields_follow_the_firmware);
+  RUN_TEST(test_showNavPicture_guidance_head_is_capture_verbatim);
+#endif
   return UNITY_END();
 }

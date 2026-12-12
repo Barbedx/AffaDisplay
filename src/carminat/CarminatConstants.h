@@ -204,22 +204,49 @@ inline constexpr uint16_t kNavHeight      = 48;
 inline constexpr uint16_t kNavStride      = 6;                       // ceil(48/8)
 inline constexpr uint16_t kNavBitmapBytes = kNavStride * kNavHeight; // 288
 
-// The OEM's 14 header bytes, VERBATIM, because verbatim is what is proven to render.
+// The 14 header bytes, as the OEM Carminat 5000 navigation firmware builds them
+// (RENAULT_SH1 6.0.4, FUN_090f87a4; MegaOpen docs/affa3-reverse.md §6.5) [FW]:
 //
-//   21    kCmdScreen
-//   0B    kScreenNav
-//   00 25 unknown; possibly one 16-bit field
-//   41..46 00  a seven-byte slot holding "ABCDEF\0" in the capture. CONFIRMED NOT TO BE
-//              PLAIN TEXT: ASCII written here puts nothing on the glass. Left as captured
-//              rather than zeroed, because what renders is what was captured and no
-//              variation of it has been tested.
-//   01    unknown; format or bit depth
-//   30 30 48, 48 — the geometry, and the two bytes that agree with kNavBitmapBytes
-inline constexpr uint8_t kNavHeader[14] = {
-  kCmdScreen, kScreenNav, 0x00, 0x25,
-  0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x00,
-  0x01,
-  static_cast<uint8_t>(kNavWidth), static_cast<uint8_t>(kNavHeight)
+//   [0]  21    kCmdScreen
+//   [1]  0B    kScreenNav
+//   [2]  mode  0 = picture only; 1 = the text field is shown; 2 = text and number shown
+//   [3]  number  sent only with mode 2; the firmware never sends 0 (it sends 1 instead)
+//   [4..8]  the text field, 5 characters (a distance: "300m", "1.2km"); [9] its NUL; [10] 0
+//   [11] layout  kNavLayout*: 0x12 in guidance [CAP navi start], 0x10 elsewhere [FW],
+//                0x01 in the boot frame [CAP]
+//   [12] [13]  the bitmap's width and height, 48 and 48 (0x30 0x30) [CAP][FW]
+//
+// The boot frame the OEM sends ("ABCDEF" in the text field, number 0x25, layout 0x01) has
+// mode 0, which is why that text never reached the glass: mode, not the bytes, gates it.
+inline constexpr uint8_t kNavModePicture  = 0x00;
+inline constexpr uint8_t kNavModeText     = 0x01;
+inline constexpr uint8_t kNavModeNumber   = 0x02;
+inline constexpr uint8_t kNavTextChars    = 5;
+inline constexpr uint8_t kNavLayoutBoot     = 0x01;  // [CAP] the OEM's first frame
+inline constexpr uint8_t kNavLayoutPlain    = 0x10;  // [FW] picture beside a list
+inline constexpr uint8_t kNavLayoutGuidance = 0x12;  // [CAP][FW] route guidance
+inline constexpr uint8_t kNavHeaderBytes  = 14;
+
+// The picture's own text without the bitmap: `29 0B mode number text[5] 00 00` on 0x151,
+// 11 bytes [FW]. Never captured; the firmware sends it when only the distance changes.
+inline constexpr uint8_t kNavTextUpdateBytes = 11;
+
+// The street beside the guidance picture: `B3 <0x40|layout>` + a 15-byte field + the
+// street + NUL, on 0x151 [FW FUN_090f72ae; CAP navi start: `B3 52` + 16 zero bytes, i.e. no
+// street]. The field opens `3E 00` (">") for the street being driven; the street then has
+// 14 characters, otherwise 15. The panel wraps it beside the picture: that is the owner's
+// photo, ">LITOMSKA, ULI" / "CA". The other 13 bytes of the field are always zero.
+inline constexpr uint8_t kCmdNavStreet      = 0xB3;
+inline constexpr uint8_t kNavStreetField    = 15;
+inline constexpr uint8_t kNavStreetChars    = 15;
+inline constexpr uint8_t kNavStreetMarked   = 14;   // after the ">" marker
+inline constexpr uint8_t kNavStreetMarker   = 0x3E; // '>'
+
+// One navigation picture header, by field. Defaults: guidance layout, picture only.
+struct NavPicture {
+  const char* text = nullptr;   // up to kNavTextChars; nullptr or "" = no text field
+  int16_t number = -1;          // < 0 = no number; 0 is sent as 1, like the firmware
+  uint8_t layout = kNavLayoutGuidance;
 };
 
 // setText / showPopupText header bytes.
