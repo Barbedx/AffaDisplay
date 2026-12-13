@@ -1,6 +1,14 @@
 # Changelog
 
-## 2.2.0 — unreleased
+## 2.2.0 — 2026-12-13
+
+### The box beside guidance, the text header's values
+
+- `showTextBesideGuidance(l1, l2, l3)`: the captured `21 05 FF 01 00 49` box, rows centred
+  in 17 (`navi start.csv` L77), the one the OEM sends before the guidance picture.
+- Named constants for every `77` header value the OEM radio sends: `kIconsFm` (05),
+  `kIconsFmTraffic` (09), `kIconsAm` (15), `kSrcIconManu` (DF), `kFormatFrequency` (31),
+  `kFormatPlain71` (71); with `setTextStyled` they give the captured frames byte for byte.
 
 ### The image's 169 built-in pictures
 

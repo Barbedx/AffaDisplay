@@ -261,6 +261,10 @@ inline constexpr uint8_t kNavStreetMax =             // one inline job, one text
 // Without the picture the same rows are centred in 22 (kFullscreenCols). Guidance never uses
 // it: there the OEM shows only the street (B3) and the picture's 5-character text.
 inline constexpr uint8_t kBoxPictureFlags   = 0x50;  // [3] with the picture
+// The other form, captured: the route-calculation box before the guidance picture,
+// `21 05 FF 01 00 49`, rows centred in 17 (`navi start.csv` L77). [3] is a firmware
+// variable (DAT_0921d343, FUN_090f76d8) whose meaning is not decoded; 01 is the value seen.
+inline constexpr uint8_t kBoxGuidanceFlags  = 0x01;  // [3] beside guidance        [CAP]
 inline constexpr uint8_t kBoxPictureCount   = 0x70;  // subtracted from [4] with the picture
 inline constexpr uint8_t kPictureTextCols   = 17;
 inline constexpr uint8_t kPictureTextRows   = 3;
@@ -305,6 +309,19 @@ inline constexpr uint8_t kSrcIconNone = 0xFF;  // 0xDF "MANU", 0xFD "PRESET"    
 inline constexpr uint8_t kFormatPlain = 0x60;  // 0x19-0x3F radio style, 0x59-0x7F ASCII
 inline constexpr uint8_t kControlByte = 0x01;  // always 0x01                     [CAP]
 inline constexpr uint8_t kPopupIcon   = 0x09;  // the OEM volume popup's left icon [CAP]
+
+// THE `77` HEADER VALUES THE OEM RADIO SENDS, each named after the frame it is seen in
+// (the bit names above are the origin's reading; these are the bytes). With setTextStyled
+// they reproduce the captured frames byte for byte (test_oem_bytes).
+//   [1] icons   0x05, 0x09 on FM; 0x15 on MW/LW; kIconsNone (0x55) on AUX and at power-on
+//   [3] source  kSrcIconNone (0xFF), 0xDF
+//   [4] format  0x31 a frequency ("   1056 "), 0x60 plain, 0x71 ("L  153  ")
+inline constexpr uint8_t kIconsFm        = 0x05;  // `aux - aux switch source.csv` L15    [CAP]
+inline constexpr uint8_t kIconsFmTraffic = 0x09;  // `aknowledge on on display.csv` L26   [CAP]
+inline constexpr uint8_t kIconsAm        = 0x15;  // `AUX EXPERT MENU.csv` L64 "M  531"  [CAP]
+inline constexpr uint8_t kSrcIconManu    = 0xDF;  // `CONNECT DISPLAY TO CAN.csv` L27     [CAP]
+inline constexpr uint8_t kFormatFrequency = 0x31; // L15 / L26, "   1056 "             [CAP]
+inline constexpr uint8_t kFormatPlain71  = 0x71;  // L27 / `aux …` L44, "L  153  "        [CAP]
 
 // ---------------------------------------------------------------------------
 // The message box (mode 0x05), fully resolved from five OEM captures

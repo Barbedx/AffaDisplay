@@ -307,6 +307,12 @@ class CarminatDisplay final : public AffaDisplayBase {
   Submitted showTextBesidePicture(const char* l1, const char* l2, const char* l3,
                                   const uint8_t* bitmap, bool center = true);
 
+  // The captured form of a box beside the guidance picture: `21 05 FF 01 00 49`, three rows
+  // centred in 17 and ended by 0D, the rest 00 (`navi start.csv` L77, "The route is" /
+  // "being calculated"). The box alone: the OEM sends the street (`B3`) and the guidance
+  // picture after it, which showNavStreet / showNavPicture do. [CAP]
+  Submitted showTextBesideGuidance(const char* l1, const char* l2, const char* l3);
+
   // The 14-byte header showNavPicture sends, for a caller that wants to see it.
   static bool buildNavHeader(const carminat::NavPicture& pic,
                              uint8_t (&out)[carminat::kNavHeaderBytes]);

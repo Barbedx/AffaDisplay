@@ -97,28 +97,6 @@ asserted by `test_carminat_hello_is_a_ba_announce_then_three_paced_b0_frames`, `
 
 ## `test_carminat_wire`
 
-### `kSetTextRenault`
-
-> [CAP-VERBATIM] logs/device-monitor-260616-235529.log
-
-```
-151  10 0E 77 55 55 FF 60 01
-151  21 52 45 4E 41 55 4C 54
-151  22 00 00 00 00 00 00 00
-```
-
-asserted by `test_setText_is_capture_verbatim`
-
-### `kSetTextHello`
-
-```
-151  10 0E 77 55 55 FF 60 01
-151  21 48 45 4C 4C 4F 00 00    .HELLO..
-151  22 00 00 00 00 00 00 00
-```
-
-asserted by `test_setText_is_capture_verbatim`
-
 ### `kSetTime1234`
 
 ```
@@ -165,131 +143,6 @@ asserted by `test_highlightItem_is_one_frame_per_row`
 
 asserted by `test_highlightItem_is_one_frame_per_row`
 
-### `kShowMenuMain`
-
-> showMenu("Main Menu", "Voltage:0V", "Boost:0mbar", 0x0B).
-> THE LAST ENTRY IS EMULATOR-ONLY. Against a panel the transfer ends at PCI 0x2C because
-> the declared FF_DL 0x5A = 90 is satisfied by 6 + 12*7 exactly.
-
-```
-151  10 5A 21 01 7E 80 00 00
-151  21 82 FF 0B 4D 61 69 6E
-151  22 20 4D 65 6E 75 00 00
-151  23 00 00 00 00 00 00 00
-151  24 00 00 00 00 00 00 00
-151  25 00 00 7E 56 6F 6C 74
-151  26 61 67 65 3A 30 56 00
-151  27 00 00 00 00 00 00 00
-151  28 00 00 00 00 00 00 00
-151  29 01 7F 42 6F 6F 73 74
-151  2A 3A 30 6D 62 61 72 00
-151  2B 00 00 00 00 00 00 00
-151  2C 00 00 00 00 00 00 00
-151  2D 00 00 00 00 00 00 00
-```
-
-asserted by `test_showMenu_is_13_frames_under_a_hardware_ack`, `test_showMenu_is_14_frames_through_the_self_ack_emulator`
-
-### `kShowMenuCaptured`
-
-> [CAP-VERBATIM] logs/device-monitor-260616-230730.log — 13 frames, ends at 0x2C.
-
-```
-151  10 5A 21 01 7E 80 00 00
-151  21 82 FF 00 4D 65 67 61
-151  22 6E 65 43 41 4E 00 00
-151  23 00 00 00 00 00 00 00
-151  24 00 00 00 00 00 00 00
-151  25 00 00 7E 57 61 69 74
-151  26 69 6E 67 20 66 6F 72
-151  27 20 70 68 6F 6E 65 00
-151  28 00 00 00 00 00 00 00
-151  29 01 7F 66 6F 72 20 41
-151  2A 4D 53 20 64 65 76 69
-151  2B 63 65 00 00 00 00 00
-151  2C 00 00 00 00 00 00 00
-```
-
-asserted by `test_showMenu_matches_the_capture_verbatim_vector`
-
-### `kFullscreenNavCd`
-
-> showFullscreenText: the OEM geometry, byte for byte what MegaOpen's sendFullscreen()
-> (src/display/PanelOps.cpp) puts on the car's panel. Declared 0x69, byte 5 = 0x49, rows
-> from content byte 32, 0x0D after each, the body space-filled. 107 bytes, 16 frames, last
-> PCI 0x2F.
-
-```
-151  10 69 21 05 FF 00 00 49
-151  21 00 00 00 00 00 00 00
-151  22 00 00 00 00 00 00 00
-151  23 00 00 00 00 00 00 00
-151  24 00 00 00 00 00 50 4C
-151  25 45 41 53 45 20 49 4E
-151  26 53 45 52 54 0D 4E 41
-151  27 56 49 47 41 54 49 4F
-151  28 4E 20 43 44 0D 20 20
-151  29 20 20 20 20 20 20 20
-151  2A 20 20 20 20 20 20 20
-151  2B 20 20 20 20 20 20 20
-151  2C 20 20 20 20 20 20 20
-151  2D 20 20 20 20 20 20 20
-151  2E 20 20 20 20 20 20 20
-151  2F 20 00 00 00 00 00 00
-```
-
-asserted by `test_showFullscreenText_uses_the_oem_geometry`
-
-### `kFullscreenThreeRows`
-
-> Three rows, mixed case.
-
-```
-151  10 69 21 05 FF 00 00 49
-151  21 00 00 00 00 00 00 00
-151  22 00 00 00 00 00 00 00
-151  23 00 00 00 00 00 00 00
-151  24 00 00 00 00 00 4D 65
-151  25 73 73 61 67 65 73 0D
-151  26 41 6E 6E 61 3A 20 6F
-151  27 6E 20 6D 79 20 77 61
-151  28 79 0D 48 6F 6D 65 20
-151  29 62 79 20 73 69 78 0D
-151  2A 20 20 20 20 20 20 20
-151  2B 20 20 20 20 20 20 20
-151  2C 20 20 20 20 20 20 20
-151  2D 20 20 20 20 20 20 20
-151  2E 20 20 20 20 20 20 20
-151  2F 20 00 00 00 00 00 00
-```
-
-asserted by `test_showFullscreenText_three_rows_match_megaopen`
-
-### `kFullscreenFull`
-
-> Three long rows: the body runs out during row 3, and the last byte is still its 0x0D.
-
-```
-151  10 69 21 05 FF 00 00 49
-151  21 00 00 00 00 00 00 00
-151  22 00 00 00 00 00 00 00
-151  23 00 00 00 00 00 00 00
-151  24 00 00 00 00 00 41 42
-151  25 43 44 45 46 47 48 49
-151  26 4A 4B 4C 4D 4E 4F 50
-151  27 51 52 53 54 55 56 57
-151  28 58 59 5A 30 31 32 33
-151  29 0D 61 62 63 64 65 66
-151  2A 67 68 69 6A 6B 6C 6D
-151  2B 6E 6F 70 71 72 73 74
-151  2C 75 76 77 78 79 7A 34
-151  2D 35 36 37 0D 54 48 49
-151  2E 52 44 20 52 4F 57 20
-151  2F 0D 00 00 00 00 00 00
-```
-
-asserted by `test_showFullscreenText_cuts_at_the_end_of_the_body`
-
 ### `kPopupVol28`
 
 > [CAP-VERBATIM] logs/device-monitor-260617-004150.log
@@ -301,43 +154,6 @@ asserted by `test_showFullscreenText_cuts_at_the_end_of_the_body`
 ```
 
 asserted by `test_showPopupText_is_capture_verbatim`
-
-### `kCloseWindow`
-
-> [CAP-VERBATIM] @TX 151 02 54 03 00 00 00 00 00, and independently seen FROM the OEM head
-> unit. hidePopup() and hideFullscreenText() are the same three bytes.
-
-```
-151  02 54 03 00 00 00 00 00
-```
-
-asserted by `test_hidePopup_is_the_only_close_command`
-
-### `kConfirmBoxOk`
-
-> showConfirmBox("OK", "Line one", "Line two") — 113 bytes, 16 frames, last PCI 0x2F (the
-> counter wraps past it on longer messages, see AFFA_MAX_PAYLOAD). [DERIVED] end to end.
-
-```
-151  10 6F 21 05 00 00 01 49
-151  21 00 00 00 00 00 00 00
-151  22 00 00 00 00 00 00 00
-151  23 00 00 00 00 00 00 00
-151  24 00 00 00 00 00 4F 4B
-151  25 00 00 00 00 4C 69 6E
-151  26 65 20 6F 6E 65 0D 4C
-151  27 69 6E 65 20 74 77 6F
-151  28 0D 00 00 00 00 00 00
-151  29 00 00 00 00 00 00 00
-151  2A 00 00 00 00 00 00 00
-151  2B 00 00 00 00 00 00 00
-151  2C 00 00 00 00 00 00 00
-151  2D 00 00 00 00 00 00 00
-151  2E 00 00 00 00 00 00 00
-151  2F 00 00 00 00 00 00 00
-```
-
-asserted by `test_showConfirmBox_is_a_one_button_box`
 
 ### `kInfoPopupOem`
 
@@ -537,4 +353,4 @@ asserted by `test_key_ack_id_is_computed_not_tabulated`, `test_registration_walk
 
 ---
 
-159 frames across 41 vectors.
+61 frames across 32 vectors.

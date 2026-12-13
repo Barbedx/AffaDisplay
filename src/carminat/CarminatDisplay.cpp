@@ -617,6 +617,23 @@ Submitted CarminatDisplay::showTextBesidePicture(const char* l1, const char* l2,
   return showNavPicture(pic, bitmap);
 }
 
+// `21 05 FF 01 00 49` + putBoxRows in 17, the box of `navi start.csv` L77.
+Submitted CarminatDisplay::showTextBesideGuidance(const char* l1, const char* l2,
+                                                  const char* l3) {
+  uint8_t p[2 + kFullscreenLength] = {0};
+  p[0] = kPciFirstFrame;
+  p[1] = kFullscreenLength;
+  p[2] = kCmdScreen;
+  p[3] = kScreenFullscreen;
+  p[4] = kBoxNoSelection;
+  p[5] = kBoxGuidanceFlags;
+  p[6] = 0x00;                                         // no buttons
+  p[7] = kBoxHeaderByte5;
+  const char* rows[kPictureTextRows] = {l1, l2, l3};
+  putBoxRows(p, 2 + kFullscreenTextAt, rows, kPictureTextCols);
+  return submit(kIdSetText, p, sizeof(p), RenderSlot::Fullscreen);
+}
+
 // `29 0B` + the nine field bytes: 11 bytes, a first frame and one consecutive frame.
 Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
   uint8_t d[2 + kNavTextUpdateBytes];

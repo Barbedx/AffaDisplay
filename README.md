@@ -68,13 +68,13 @@ bench), no OEM frame to compare. Every CAP/FW row is a test in `test/test_oem_by
 
 | what | frame | proven by |
 | --- | --- | --- |
-| text, 8 cells, icon/source/format bytes (`setText`, `setTextStyled`) | `77 …` + 8 space-padded cells | CAP (12 frames) |
+| text, 8 cells (`setText`, `setTextStyled`); the captured header values `kIconsFm` 05, `kIconsFmTraffic` 09, `kIconsAm` 15, `kIconsNone` 55, `kSrcIconManu` DF, `kFormatFrequency` 31, `kFormatPlain` 60, `kFormatPlain71` 71 | `77 <icons> 55 <src> <fmt> 01` + 8 space-padded cells | CAP (12 frames) |
 | clock (`setTime`) | `05 56 HHMM` | CAP |
 | two-row list (`showMenu`), arrows `07`/`0B`/`03`, "none" `0F` | `21 01 7E 80 00 00 82 FF <arrows>` … `[35]=01` | CAP; `0F` FW |
 | N-item list (`showMenuN`), glyph, thumb, `[35]` flag | `21 01 <sel> <glyph> <thumb> 00 8N FF 03` … | CAP (4 and 6 items), FW |
 | highlight (`highlightItem`), list move (`selectMenuItem`) | `07 29 01 7E/7F 80`, `05 29 01 idx glyph thumb` | CAP, FW |
 | check box glyphs in a row (`kGlyphBoxOn/Off`) | `B8 B9` / `A7 A8` | FW, glass |
-| info rows (`showInfoMenu`, `showInfoRow`) | `76 60 41/44/48` + 8 cells | CAP |
+| info rows (`showInfoMenu`, `showInfoRow`), `kInfoPrefix` 60, `kInfoOffset0..2` 41/44/48 | `76 60 41/44/48` + 8 cells | CAP |
 | box, 0/1/2 buttons (`showFullscreenText`, `showConfirmBox`, `showMessageBox`) | `21 05 <sel> 00 <n> 49`, 3 rows centred in 22, `0D` each | CAP (5 boxes) |
 | button select (`selectBoxButton`) | `03 29 05 <n>` | CAP |
 | close (`hidePopup`) | `02 54 03` | CAP |
@@ -82,7 +82,8 @@ bench), no OEM frame to compare. Every CAP/FW row is a test in `test/test_oem_by
 | 48 × 48 picture (`showNavPicture`), text/number on it (`updateNavPicture`) | `1F1 21 0B …` 302 bytes, `29 0B …` | CAP header + bitmap, FW |
 | **the image's 169 built-in pictures** (`carminat::oemPicture`, `OemPictures.h`), layered with OR/XOR/AND | the `21 0B` bitmap | FW; the off-road screen = picture 96 \| picture 100 = CAP (`navi start.csv` L207) |
 | street beside the picture (`showNavStreet`) | `B3 <40\|layout> <15-byte field> street 00` | empty: CAP; `>` + 14: FW; a prefix and up to 63 chars: OWN (photo of another radio) |
-| text with a picture (`showTextBesidePicture`), e.g. a traffic sign from `PictureSet::Box` | `21 05 FF 50 90 49`, rows centred in 17, then `21 0B` layout `10` | FW (the capture `navi start.csv` L77 has another header, `21 05 FF 01 00 49`, not built yet) |
+| text with a picture (`showTextBesidePicture`), e.g. a traffic sign from `PictureSet::Box` | `21 05 FF 50 90 49`, rows centred in 17, then `21 0B` layout `10` | FW |
+| the route box beside the guidance picture (`showTextBesideGuidance`) | `21 05 FF 01 00 49`, rows centred in 17 | CAP (`navi start.csv` L77) |
 | row rewrite (`setMenuRow`), speller (`showSpeller`, `moveSpellerCursor`) | `29 01 <tag> 80 00 <tag+80> text`, `21 03 …` | FW |
 
 The pictures (`docs/oem-pictures.html` the gallery, `docs/oem-pictures.json` the catalogue:

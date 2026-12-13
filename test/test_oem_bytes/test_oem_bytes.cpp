@@ -135,6 +135,17 @@ const uint8_t kOemOffRoad[] = {
     0x4A, 0x40, 0x03, 0x21, 0x01, 0x26, 0x4B, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
+// `navi start.csv` L77: the route-calculation box beside the guidance picture.
+const uint8_t kOemRouteBox[] = {
+    0x21, 0x05, 0xFF, 0x01, 0x00, 0x49, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x20, 0x20, 0x54, 0x68, 0x65, 0x20, 0x72, 0x6F, 0x75, 0x74, 0x65, 0x20, 0x69, 0x73, 0x0D, 0x62,
+    0x65, 0x69, 0x6E, 0x67, 0x20, 0x63, 0x61, 0x6C, 0x63, 0x75, 0x6C, 0x61, 0x74, 0x65, 0x64, 0x0D,
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
 // --- ISO-TP, the radio's way ------------------------------------------------------------
 
 size_t oemFrames(uint32_t id, const uint8_t* p, uint16_t n, Frame* out, size_t cap) {
@@ -364,6 +375,56 @@ void test_street_off_road_is_the_oem_frame(void) {
   r.expectOem(carminat::kIdSetText, kOemStreetEmpty, sizeof(kOemStreetEmpty), "street = navi start L111");
 }
 
+// --- 4: the box beside the guidance picture ------------------------------------------
+
+void test_box_beside_guidance_is_the_oem_frame(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showTextBesideGuidance("The route is", "being calculated", nullptr));
+  r.expectOem(carminat::kIdSetText, kOemRouteBox, sizeof(kOemRouteBox), "navi start L77");
+}
+
+// --- 5: the `77` header and the `76` rows, as the OEM radio sends them -----------------
+
+namespace {
+void expectText(Rig& r, const char* text, uint8_t icons, uint8_t src, uint8_t fmt,
+                const uint8_t (&want)[14], const char* what) {
+  ASSERT_RESULT(Ok, r.d.setTextStyled(text, icons, src, fmt, carminat::kIconBank2));
+  r.expectOem(carminat::kIdSetText, want, sizeof(want), what);
+}
+}  // namespace
+
+void test_text_header_values_are_the_oem_frames(void) {
+  Rig r;
+  r.up();
+  const uint8_t fm[]     = {0x77, 0x05, 0x55, 0xFF, 0x31, 0x01, ' ', ' ', ' ', '1', '0', '5', '6', ' '};
+  const uint8_t fmTraf[] = {0x77, 0x09, 0x55, 0xFF, 0x31, 0x01, ' ', ' ', ' ', '1', '0', '5', '6', ' '};
+  const uint8_t am[]     = {0x77, 0x15, 0x55, 0xFF, 0x71, 0x01, 'L', ' ', ' ', '1', '5', '3', ' ', ' '};
+  const uint8_t manu[]   = {0x77, 0x55, 0x55, 0xDF, 0x71, 0x01, 'L', ' ', ' ', '1', '5', '3', ' ', ' '};
+  expectText(r, "   1056", carminat::kIconsFm, carminat::kSrcIconNone, carminat::kFormatFrequency, fm,
+             "aux switch source L15");
+  expectText(r, "   1056", carminat::kIconsFmTraffic, carminat::kSrcIconNone, carminat::kFormatFrequency,
+             fmTraf, "aknowledge on on display L26");
+  expectText(r, "L  153", carminat::kIconsAm, carminat::kSrcIconNone, carminat::kFormatPlain71, am,
+             "aux switch source L44");
+  expectText(r, "L  153", carminat::kIconsNone, carminat::kSrcIconManu, carminat::kFormatPlain71, manu,
+             "CONNECT DISPLAY TO CAN L27");
+}
+
+void test_info_rows_are_the_oem_frames(void) {
+  Rig r;
+  r.up();
+  const uint8_t aux[] = {0x76, 0x60, 0x41, 'A', 'U', 'X', ' ', ' ', 'O', 'F', 'F'};
+  const uint8_t af[]  = {0x76, 0x60, 0x44, 'A', 'F', ' ', ' ', ' ', 'O', 'N', ' '};
+  const uint8_t spd[] = {0x76, 0x60, 0x48, 'S', 'P', 'E', 'E', 'D', ' ', '0', ' '};
+  ASSERT_RESULT(Ok, r.d.showInfoRow("AUX  OFF", carminat::kInfoOffset0, carminat::kInfoPrefix));
+  r.expectOem(carminat::kIdSetText, aux, sizeof(aux), "AUX EXPERT MENU TURN ON AUX L24");
+  ASSERT_RESULT(Ok, r.d.showInfoRow("AF   ON", carminat::kInfoOffset1, carminat::kInfoPrefix));
+  r.expectOem(carminat::kIdSetText, af, sizeof(af), "AUX EXPERT MENU TURN ON AUX L28");
+  ASSERT_RESULT(Ok, r.d.showInfoRow("SPEED 0", carminat::kInfoOffset2, carminat::kInfoPrefix));
+  r.expectOem(carminat::kIdSetText, spd, sizeof(spd), "AUX EXPERT MENU TURN ON AUX L32");
+}
+
 // --- the image's built-in pictures ------------------------------------------------------
 
 void test_every_oem_picture_decodes_to_a_48x48_bitmap(void) {
@@ -424,6 +485,9 @@ int main(int, char**) {
   RUN_TEST(test_box_rows_are_cut_at_22);
   RUN_TEST(test_setText_is_the_oem_77_frame);
   RUN_TEST(test_street_off_road_is_the_oem_frame);
+  RUN_TEST(test_box_beside_guidance_is_the_oem_frame);
+  RUN_TEST(test_text_header_values_are_the_oem_frames);
+  RUN_TEST(test_info_rows_are_the_oem_frames);
   RUN_TEST(test_every_oem_picture_decodes_to_a_48x48_bitmap);
   RUN_TEST(test_off_road_screen_is_two_oem_pictures);
   RUN_TEST(test_blend_modes_are_the_decoders);
