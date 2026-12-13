@@ -3,7 +3,7 @@
 // padding.
 //
 // The builders docs/oem-audit.md found off the OEM's bytes (the lists, the boxes, setText,
-// the street, the popup) are pinned against the OEM's own frames in test_oem_bytes.
+// the street off road) are pinned against the OEM's own frames in test_oem_bytes.
 //
 // The vectors below are transcribed from docs/WIRE.md "Golden vectors". Where a
 // vector is [CAP-VERBATIM] the comment says so — those bytes were observed on a real bus
@@ -52,6 +52,13 @@ const Frame kHighlightTop[] = {
 };
 const Frame kHighlightBottom[] = {
     {0x151, 8, {0x07, 0x29, 0x01, 0x7F, 0x80, 0x00, 0x00, 0x00}, false},
+};
+
+// [CAP-VERBATIM] logs/device-monitor-260617-004150.log
+const Frame kPopupVol28[] = {
+    {0x151, 8, {0x10, 0x0E, 0x74, 0x09, 0x55, 0xFF, 0x60, 0x01}, false},
+    {0x151, 8, {0x21, 0x56, 0x4F, 0x4C, 0x20, 0x32, 0x38, 0x20}, false},
+    {0x151, 8, {0x22, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
 };
 
 // showInfoPopup("AUX ON", "AF ON", "SPEED 0") — THREE messages, two frames each.
@@ -167,6 +174,14 @@ void test_highlightItem_is_one_frame_per_row(void) {
   ASSERT_RESULT(BadArgument, r.d.highlightItem(2));
   pumpUntilIdle(r.d);
   TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, r.link.sentCount(), "row 2 puts nothing on the wire");
+}
+
+void test_showPopupText_is_capture_verbatim(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showPopupText("VOL 28", 0x09, 0xFF, 0x60));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kPopupVol28, 3, "showPopupText(\"VOL 28\") [CAP-VERBATIM]");
 }
 
 void test_fullscreen_geometry_is_22_columns(void) {
@@ -309,6 +324,22 @@ void test_info_geometry_reports_8_cells(void) {
 // The navigation screen, as the OEM navigation firmware builds it (2.0)
 // ---------------------------------------------------------------------------
 #if AFFA_ENABLE_NAV
+// [CAP-VERBATIM] "navi start.csv" 19174274: the street frame with no street (off road).
+const Frame kNavStreetEmpty[] = {
+    {0x151, 8, {0x10, 0x12, 0xB3, 0x52, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+};
+
+// [FW] FUN_090f72ae: ">" marker, then 14 characters after the 15-byte field, then NUL.
+const Frame kNavStreetLitomska[] = {
+    {0x151, 8, {0x10, 0x20, 0xB3, 0x52, 0x3E, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x22, 0x00, 0x00, 0x00, 0x00, 'L', 'I', 'T'}, false},
+    {0x151, 8, {0x23, 'O', 'M', 'S', 'K', 'A', ',', ' '}, false},
+    {0x151, 8, {0x24, 'U', 'L', 'I', 'C', 0x00, 0x00, 0x00}, false},
+};
+
 // [FW] FUN_090f87a4, the text-only form: `29 0B mode number text[5] 00 00`.
 const Frame kNavUpdate300m[] = {
     {0x151, 8, {0x10, 0x0B, 0x29, 0x0B, 0x02, 0x03, '3', '0'}, false},
@@ -321,6 +352,73 @@ const Frame kNavGuidanceHead[] = {
     {0x1F1, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x30}, false},
     {0x1F1, 8, {0x22, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
 };
+
+void test_showNavStreet_empty_is_capture_verbatim(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet(nullptr));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetEmpty, 3, "showNavStreet(empty) [CAP-VERBATIM]");
+}
+
+void test_showNavStreet_puts_the_street_after_the_field(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", carminat::kNavStreetCurrent));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetLitomska, 5, "showNavStreet(\">LITOMSKA, ULIC\") [FW]");
+}
+
+// The other OEM radio's frame from the owner's photo: "3" in the prefix, 22 characters of
+// street the panel wraps over two rows.
+const Frame kNavStreetRepublique[] = {
+    {0x151, 8, {0x10, 0x28, 0xB3, 0x52, '3', 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, false},
+    {0x151, 8, {0x22, 0x00, 0x00, 0x00, 0x00, 'R', 'E', 'P'}, false},
+    {0x151, 8, {0x23, 'U', 'B', 'L', 'I', 'Q', 'U', 'E'}, false},
+    {0x151, 8, {0x24, ' ', 'P', 'L', 'A', 'C', 'E', ' '}, false},
+    {0x151, 8, {0x25, 'D', 'E', ' ', 'L', 'A', 0x00, 0x00}, false},
+};
+
+void test_showNavStreet_takes_a_long_street_and_any_prefix(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet("REPUBLIQUE PLACE DE LA", "3"));
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetRepublique, 6, "showNavStreet(\"3\", 22 chars)");
+}
+
+void test_showNavStreet_keeps_the_2_0_form(void) {
+  Rig r;
+  r.up();
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", true));               // as 2.0
+  pumpUntilIdle(r.d);
+  expectFrames(r.link, kNavStreetLitomska, 5, "showNavStreet(\"…\", true) [2.0 form]");
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA", true));     // 14 after ">"
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA", false));             // 15
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1", false));   // 16
+  drain(r.link);
+}
+
+void test_showNavStreet_limits(void) {
+  Rig r;
+  r.up();
+  char longest[carminat::kNavStreetMax + 2];
+  std::memset(longest, 'A', sizeof(longest));
+  longest[carminat::kNavStreetMax] = 0;
+  ASSERT_RESULT(Ok, r.d.showNavStreet(longest));                              // the max
+  longest[carminat::kNavStreetMax] = 'A';
+  longest[carminat::kNavStreetMax + 1] = 0;
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet(longest));                     // one more
+  // the Becker firmware's own cut, as an option
+  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA", nullptr, carminat::kNavLayoutGuidance,
+                                      carminat::kNavStreetChars));
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1", nullptr,
+                                               carminat::kNavLayoutGuidance,
+                                               carminat::kNavStreetChars));
+  ASSERT_RESULT(BadArgument, r.d.showNavStreet("X", "123456789012345"));      // prefix 15
+  drain(r.link);
+}
 
 void test_updateNavPicture_is_29_0B_and_the_fields(void) {
   Rig r;
@@ -542,6 +640,7 @@ int main(int, char**) {
   RUN_TEST(test_setTime_is_one_frame_and_rejects_a_short_string);
   RUN_TEST(test_setPower_declares_0x03_for_four_bytes);
   RUN_TEST(test_highlightItem_is_one_frame_per_row);
+  RUN_TEST(test_showPopupText_is_capture_verbatim);
   RUN_TEST(test_fullscreen_geometry_is_22_columns);
   RUN_TEST(test_menu_geometry_is_a_26_header_over_20_rows);
   RUN_TEST(test_showInfoPopup_is_three_messages_space_padded);
@@ -559,6 +658,11 @@ int main(int, char**) {
   RUN_TEST(test_showTextBesidePicture_refuses_a_row_past_17);
 #endif
 #if AFFA_ENABLE_NAV
+  RUN_TEST(test_showNavStreet_empty_is_capture_verbatim);
+  RUN_TEST(test_showNavStreet_puts_the_street_after_the_field);
+  RUN_TEST(test_showNavStreet_takes_a_long_street_and_any_prefix);
+  RUN_TEST(test_showNavStreet_limits);
+  RUN_TEST(test_showNavStreet_keeps_the_2_0_form);
   RUN_TEST(test_updateNavPicture_is_29_0B_and_the_fields);
   RUN_TEST(test_nav_header_fields_follow_the_firmware);
   RUN_TEST(test_showNavPicture_guidance_head_is_capture_verbatim);

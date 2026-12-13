@@ -267,16 +267,11 @@ void test_no_arrows_is_0F(void) {
   r.expectOem(carminat::kIdSetText, want, sizeof(want), "showMenu, no arrows: [8] = 0F");
 }
 
-// --- 3: the popup -----------------------------------------------------------------------
+// --- the close ---------------------------------------------------------------------------
 
-// No `74` in any OEM capture: refused, nothing on the wire. The close stays (OEM bytes).
-void test_popup_is_off_and_the_close_is_the_oem_frame(void) {
+void test_hidePopup_is_the_oem_close(void) {
   Rig r;
   r.up();
-  TEST_ASSERT_FALSE(r.d.supports(Feature::Popup));
-  ASSERT_RESULT(NotSupported, r.d.showPopupText("VOL 28", 0x09, 0xFF, 0x60));
-  pumpUntilIdle(r.d);
-  TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, r.link.sentCount(), "a refused popup sends nothing");
   ASSERT_RESULT(Ok, r.d.hidePopup());
   r.expectOem(carminat::kIdSetText, kOemClose, sizeof(kOemClose), "hidePopup = 02 54 03");
 }
@@ -345,24 +340,6 @@ void test_street_off_road_is_the_oem_frame(void) {
   r.expectOem(carminat::kIdSetText, kOemStreetEmpty, sizeof(kOemStreetEmpty), "street = navi start L111");
 }
 
-// [FW FUN_090f72ae] the field is `3E 00` or empty; 15 characters, 14 after ">".
-void test_street_is_the_firmwares_form_only(void) {
-  Rig r;
-  r.up();
-  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULIC", true));
-  uint8_t want[2 + 15 + 14 + 1] = {0xB3, 0x52, 0x3E};
-  std::memcpy(want + 17, "LITOMSKA, ULIC", 14);
-  r.expectOem(carminat::kIdSetText, want, sizeof(want), "street, current");
-  ASSERT_RESULT(Ok, r.d.showNavStreet("LITOMSKA, ULICA"));                     // 15
-  pumpUntilIdle(r.d);
-  drain(r.link);
-  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA", true));     // 15 after ">"
-  ASSERT_RESULT(BadArgument, r.d.showNavStreet("LITOMSKA, ULICA1"));          // 16
-  ASSERT_RESULT(BadArgument, r.d.showNavStreet("REPUBLIQUE PLACE DE LA"));    // the photo's 22
-  pumpUntilIdle(r.d);
-  TEST_ASSERT_EQUAL_UINT32(0, r.link.sentCount());
-}
-
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -375,13 +352,12 @@ int main(int, char**) {
   RUN_TEST(test_n_list_flag_35_is_zero_on_the_last_item);
   RUN_TEST(test_selectMenuItem_is_the_firmwares_five_bytes);
   RUN_TEST(test_no_arrows_is_0F);
-  RUN_TEST(test_popup_is_off_and_the_close_is_the_oem_frame);
+  RUN_TEST(test_hidePopup_is_the_oem_close);
   RUN_TEST(test_fullscreen_is_the_oem_box);
   RUN_TEST(test_one_button_box_is_the_oem_box);
   RUN_TEST(test_two_button_box_is_the_oem_box);
   RUN_TEST(test_box_rows_are_cut_at_22);
   RUN_TEST(test_setText_is_the_oem_77_frame);
   RUN_TEST(test_street_off_road_is_the_oem_frame);
-  RUN_TEST(test_street_is_the_firmwares_form_only);
   return UNITY_END();
 }

@@ -273,15 +273,24 @@ class CarminatDisplay final : public AffaDisplayBase {
   // [FW, not yet on glass]
   Submitted updateNavPicture(const carminat::NavPicture& pic);
 
-  // The street beside the guidance picture, `B3 <0x40|layout> <15-byte field> street 00` on
-  // 0x151, as the firmware writes it [FW FUN_090f72ae]: the field is empty, or `3E 00` (">",
-  // the street being driven) when `current`; the street is at most kNavStreetChars (15), or
-  // kNavStreetMarked (14) after ">". Longer: BadArgument. nullptr or "" street sends the
-  // empty frame the OEM sends off road (`navi start.csv` L111).
-  //
-  // 2.1.0 also took any prefix and streets up to 63 characters, from a photo of another
-  // radio; no OEM frame has either, so that form is gone (docs/oem-audit.md, section 2 row 6).
-  Submitted showNavStreet(const char* street, bool current = false,
+  // The street beside the guidance picture, `B3 52 <prefix field> street 00` on 0x151. The
+  // panel draws the prefix and then the street, and wraps a long one to a second row at a
+  // word (an OEM radio's "3" + "REPUBLIQUE PLACE DE LA", owner's photo).
+  //   prefix    up to kNavStreetPrefix characters ("3", a house number; ">" is the Becker
+  //             firmware's "street being driven"); nullptr or "" = none
+  //   maxChars  the street's limit: kNavStreetMax by default; pass kNavStreetChars (15, or
+  //             kNavStreetMarked with ">") for the Becker SH1 firmware's own cut
+  // nullptr or "" street with no prefix sends the empty frame the OEM sends off road.
+  // Past either limit: BadArgument. `layout` is the picture's (second byte 0x40 | layout).
+  // [glass: ">" + 14 on one row (v1.20.0-rc1); a long street's wrap is the photo, not ours]
+  Submitted showNavStreet(const char* street, const char* prefix = nullptr,
+                          uint8_t layout = carminat::kNavLayoutGuidance,
+                          uint8_t maxChars = carminat::kNavStreetMax);
+
+  // The 2.0 form, kept: `current` = the Becker ">" prefix, and the Becker cut (15, or 14
+  // after ">"). `current` has no default on purpose, so showNavStreet("…") picks the form
+  // above and showNavStreet("…", true) this one.
+  Submitted showNavStreet(const char* street, bool current,
                           uint8_t layout = carminat::kNavLayoutGuidance);
 
   // Text rows with the 48x48 picture, the OEM way [FW FUN_090f76d8]. The firmware always

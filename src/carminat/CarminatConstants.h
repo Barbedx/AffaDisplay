@@ -236,13 +236,20 @@ inline constexpr uint8_t kNavTextUpdateBytes = 11;
 // street]. The panel draws the prefix (up to its NUL) and the street right after it: on glass
 // `3E 00 00…` + "LITOMSKA, ULIC" showed ">LITOMSKA, ULIC" (v1.20.0-rc1). The Becker SH1
 // firmware only ever puts ">" there (the street being driven) and cuts the street at 15
-// (14 after ">"), and that is all the library sends since 2.2.0: the house-number prefix and
-// the 63-character street came from a photo of another radio, not from an OEM frame.
+// (14 after ">"); another OEM radio on the same panel shows "3" + "REPUBLIQUE PLACE DE LA"
+// over two rows, wrapped by the panel at a word (owner's photo): a house number in the
+// prefix and a street the Becker limit would have cut. The frame itself has no limit below
+// ISO-TP's; the library's is what one inline job and one text buffer hold (kNavStreetMax).
 inline constexpr uint8_t kCmdNavStreet      = 0xB3;
 inline constexpr uint8_t kNavStreetField    = 15;    // prefix field, NUL included
+inline constexpr uint8_t kNavStreetPrefix   = 14;    // prefix characters
 inline constexpr uint8_t kNavStreetChars    = 15;    // the Becker SH1 firmware's cut
 inline constexpr uint8_t kNavStreetMarked   = 14;    // ... after its ">"
 inline constexpr char    kNavStreetCurrent[] = ">";  // the Becker prefix, 0x3E
+inline constexpr uint8_t kNavStreetMax =             // one inline job, one text buffer:
+    (AFFA_MAX_PAYLOAD - 2 - 2 - kNavStreetField - 1) < (AFFA_TEXT_MAX - 1)
+        ? (AFFA_MAX_PAYLOAD - 2 - 2 - kNavStreetField - 1)
+        : (AFFA_TEXT_MAX - 1);                       // 63 at the defaults (119, 64)
 
 // TEXT BESIDE THE PICTURE [FW FUN_090f76d8]: the OEM's screen with up to three rows next
 // to the 48x48 picture is the fullscreen box `21 05` in a picture variant, followed by the

@@ -74,7 +74,7 @@ bool CarminatDisplay::supports(Feature f) const {
     // protocol, not widget, and no gate removes them.
     // A consumer that did not would have hit a hard error here.
     case Feature::Menu:        return true;
-    case Feature::Popup:       return false;   // showPopupText is off: no OEM `74` (2.2.0)
+    case Feature::Popup:       return AFFA_ENABLE_POPUP != 0;
     case Feature::Fullscreen:  return AFFA_ENABLE_FULLSCREEN != 0;
     case Feature::ConfirmBox:  return AFFA_ENABLE_CONFIRMBOX != 0;
     case Feature::InfoPopup:   return AFFA_ENABLE_INFOPOPUP != 0;
@@ -340,15 +340,41 @@ Submitted CarminatDisplay::showMenuIcon(const char* header, const char* row0, co
 // ---------------------------------------------------------------------------
 #if AFFA_ENABLE_POPUP
 
-// THE `74` POPUP IS OFF SINCE 2.2.0: refused, nothing on the wire. Its "VOL 28" vector was a
-// MeganeCAN monitor log of our own transmitter, not the OEM: no `74` payload is in any of
-// the 24 OEM captures, and the image has none either (docs/oem-audit.md, section 2 row 3).
-// Under the rule "only OEM-proven bytes" a builder with no OEM frame is switched off, not
-// guessed at. hidePopup() stays: `54 03` is the OEM radio's own (CONNECT * TO CAN.csv).
+// The transient overlay ("VOL 28"): setText's wire family with mode 0x74, and here the
+// declared length IS correct.
+//
+// THE POPUP IS THE ONE TRUE OVERLAY ON THIS PANEL, and its lifetime belongs to the
+// APPLICATION. Measured 2026-07-28 on a real Carminat: with a popup up, the screen
+// underneath was redrawn (BASE-A -> BASE-B, visible at the line ends the overlay does not
+// cover) and the popup stayed on top. No auto-revert was observed — hidePopup() is what
+// clears it, so an application that shows one owns a deadline to close it.
+//
+// Hence RenderSlot::Popup never coalescing against RenderSlot::Text: they are two
+// independent layers, not two versions of one screen.
 Submitted CarminatDisplay::showPopupText(const char* text, uint8_t icon, uint8_t srcIcon,
                                       uint8_t fmt) {
-  (void)text; (void)icon; (void)srcIcon; (void)fmt;
-  return Submitted::refused(Result::NotSupported);
+  const Ascii t(text);
+
+  // 8 cells minimum keeps the captured "VOL 28" byte-identical (declared 0x0E).
+  uint8_t cells = static_cast<uint8_t>(t.len);
+  if (cells < kPopupCellsMin) cells = kPopupCellsMin;
+  if (cells > kPopupCellsMax) cells = kPopupCellsMax;
+
+  uint8_t d[8 + kPopupCellsMax];
+  uint8_t n = 0;
+  d[n++] = kPciFirstFrame;
+  d[n++] = static_cast<uint8_t>(6 + cells);   // declared content length: header + cells
+  d[n++] = kCmdPopup;                         // 0x74 full-window overlay
+  d[n++] = icon;                              // left icon set (capture: 0x09)
+  d[n++] = kIconBank2;                        // 0x55 fixed
+  d[n++] = srcIcon;                           // source/right icon (capture: 0xFF none)
+  d[n++] = fmt;                               // text format (capture: 0x60 plain)
+  d[n++] = kControlByte;
+  // SPACE-padded here, unlike setText, which is NUL-padded. Both are as captured.
+  for (uint8_t i = 0; i < cells; ++i)
+    d[n++] = (i < t.len) ? static_cast<uint8_t>(t.buf[i]) : ' ';
+
+  return submit(kIdSetText, d, n, RenderSlot::Popup);
 }
 
 // 02 54 03 — the close-window command, independently observed FROM the OEM head unit.
@@ -605,18 +631,26 @@ Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
 // `B3 <0x40|layout>` + the 15-byte field (`3E 00` or empty) + the street + NUL
 // (FUN_090f72ae; the length is FUN_090f76d8's strlen + 0x13, the EA marker not sent).
 Submitted CarminatDisplay::showNavStreet(const char* street, bool current, uint8_t layout) {
+  return showNavStreet(street, current ? kNavStreetCurrent : nullptr, layout,
+                       current ? kNavStreetMarked : kNavStreetChars);
+}
+
+// `B3 <0x40|layout>` + the 15-byte prefix field + the street + NUL (FUN_090f72ae).
+Submitted CarminatDisplay::showNavStreet(const char* street, const char* prefix, uint8_t layout,
+                                         uint8_t maxChars) {
   const Ascii s(street);
-  const uint8_t maxChars = current ? kNavStreetMarked : kNavStreetChars;
+  const Ascii pre(prefix);
   // Ascii() cuts silently at AFFA_TEXT_MAX - 1; a street that filled it may have been cut.
   const bool cut = s.len >= AFFA_TEXT_MAX - 1 && street && std::strlen(street) > s.len;
-  if (cut || s.len > maxChars) return Submitted::refused(Result::BadArgument);
+  if (cut || s.len > maxChars || s.len > kNavStreetMax || pre.len > kNavStreetPrefix)
+    return Submitted::refused(Result::BadArgument);
   const uint8_t len = static_cast<uint8_t>(2 + kNavStreetField + s.len + 1);
-  uint8_t d[2 + 2 + kNavStreetField + kNavStreetChars + 1] = {0};
+  uint8_t d[2 + 2 + kNavStreetField + kNavStreetMax + 1] = {0};
   d[0] = kPciFirstFrame;
   d[1] = len;
   d[2] = kCmdNavStreet;
   d[3] = static_cast<uint8_t>(0x40 | layout);
-  if (current) d[4] = static_cast<uint8_t>(kNavStreetCurrent[0]);   // `3E 00`
+  if (pre.len) std::memcpy(d + 4, pre.buf, pre.len);
   if (s.len) std::memcpy(d + 4 + kNavStreetField, s.buf, s.len);
   return submit(kIdSetText, d, static_cast<uint8_t>(2 + len), RenderSlot::None,
                 /*coalesce=*/false);
