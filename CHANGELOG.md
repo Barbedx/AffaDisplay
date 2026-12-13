@@ -2,6 +2,17 @@
 
 ## 2.2.0 — unreleased
 
+### The image's 169 built-in pictures
+
+`OemPictures.h`: `carminat::oemPicture(set, n, bmp, blend)` decodes any of the 169 48 × 48
+pictures in the Carminat navigation image (8 traffic-warning signs, 161 guidance pictures
+and overlays) into a `showNavPicture` bitmap, copying or OR/XOR/AND-ing it in as the
+firmware's decoder does. The OEM's off-road screen is two of them ORed, and sent with
+`showNavPicture` it is the captured transfer byte for byte (`test_oem_bytes`). The gallery
+and a JSON catalogue (number, address, size, what it shows, the bytes) are in `docs/`;
+`tools/extract_oem_pictures.py` regenerates all of it from the image. README: a table of
+every Carminat frame and what proves it.
+
 ### The OEM's bytes, and nothing else
 
 MegaOpen's audit (`docs/oem-audit.md`, 2026-12-13, section 2) found builders that put bytes
