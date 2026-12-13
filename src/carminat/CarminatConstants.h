@@ -236,27 +236,20 @@ inline constexpr uint8_t kNavTextUpdateBytes = 11;
 // street]. The panel draws the prefix (up to its NUL) and the street right after it: on glass
 // `3E 00 00…` + "LITOMSKA, ULIC" showed ">LITOMSKA, ULIC" (v1.20.0-rc1). The Becker SH1
 // firmware only ever puts ">" there (the street being driven) and cuts the street at 15
-// (14 after ">"); another OEM radio on the same panel shows "3" + "REPUBLIQUE PLACE DE LA"
-// over two rows, wrapped by the panel at a word (owner's photo): a house number in the
-// prefix and a street the Becker limit would have cut. The frame itself has no limit below
-// ISO-TP's; the library's is what one inline job and one text buffer hold (kNavStreetMax).
+// (14 after ">"), and that is all the library sends since 2.2.0: the house-number prefix and
+// the 63-character street came from a photo of another radio, not from an OEM frame.
 inline constexpr uint8_t kCmdNavStreet      = 0xB3;
 inline constexpr uint8_t kNavStreetField    = 15;    // prefix field, NUL included
-inline constexpr uint8_t kNavStreetPrefix   = 14;    // prefix characters
 inline constexpr uint8_t kNavStreetChars    = 15;    // the Becker SH1 firmware's cut
 inline constexpr uint8_t kNavStreetMarked   = 14;    // ... after its ">"
 inline constexpr char    kNavStreetCurrent[] = ">";  // the Becker prefix, 0x3E
-inline constexpr uint8_t kNavStreetMax =             // one inline job, one text buffer:
-    (AFFA_MAX_PAYLOAD - 2 - 2 - kNavStreetField - 1) < (AFFA_TEXT_MAX - 1)
-        ? (AFFA_MAX_PAYLOAD - 2 - 2 - kNavStreetField - 1)
-        : (AFFA_TEXT_MAX - 1);                       // 63 at the defaults (119, 64)
 
 // TEXT BESIDE THE PICTURE [FW FUN_090f76d8]: the OEM's screen with up to three rows next
 // to the 48x48 picture is the fullscreen box `21 05` in a picture variant, followed by the
 // picture with layout 0x10:
 //   21 05  [2] FF (no button)  [3] 50  [4] 90 (button count - 0x70)  [5] 49
 //   [6..31] 00   [32..] three rows, each centred in 17 cells and ended by 0D (an empty
-//                      row is just 0D); the rest 00
+//                      row is its spaces and 0D); the rest 00
 //   then 21 0B … [11] 10 … bitmap
 // Without the picture the same rows are centred in 22 (kFullscreenCols). Guidance never uses
 // it: there the OEM shows only the street (B3) and the picture's 5-character text.
@@ -503,7 +496,7 @@ inline constexpr uint8_t kInfoPrefix  = 0x60;
 // Field capacities, as the panel renders them
 // ---------------------------------------------------------------------------
 
-inline constexpr uint8_t kTextCells      = 14;  // setText carries 14, panel shows ~8
+inline constexpr uint8_t kTextCells      = 8;   // setText cells: every OEM `77` frame carries 8 [CAP]
 inline constexpr uint8_t kPopupCellsMin  = 8;   // keeps the captured "VOL 28" identical
 inline constexpr uint8_t kPopupCellsMax  = 16;
 inline constexpr uint8_t kInfoCells      = 8;   // showInfoMenu's default: the OEM list's 0x0B
@@ -538,13 +531,15 @@ inline constexpr uint8_t kClockDigits    = 4;   // "HHMM"
 // each — 0x08 the up arrow (0x03|0x08 = 0x0B, captured at the TOP of a list, where up is
 // impossible) and 0x04 the down arrow (0x03|0x04 = 0x07, captured at the BOTTOM). By that
 // reading 0x0C = 0x08|0x04 suppresses both and is the exact OPPOSITE of what it was named.
-// The decomposition is inference; the three 0x03 captures are not.
+// The image confirms it (FUN_090fb424, the two-row list): 0x03, then | 0x04 and | 0x08 by
+// two flags, so 0x0F (both suppressed) is the firmware's "no arrows". 0x00 never leaves it
+// (docs/oem-audit.md, section 2 row 8), so kScrollNone is 0x0F since 2.2.0.
 //
 // NOTE FOR ANYONE TESTING THIS ON A TWO-ROW showMenu AND SEEING NOTHING: a 2-item window
 // ([6] = 0x82) has no overflow, so the panel draws no arrows whatever this byte says. Every
 // capture that shows an arrow is a 4- or 6-item list. Use showMenuN() to see it work.
 enum ScrollIndicator : uint8_t {
-  kScrollNone = 0x00,   // no arrows
+  kScrollNone = 0x0F,   // no arrows         [FW] 0x03 | 0x04 | 0x08, FUN_090fb424
   kScrollUp   = 0x07,   // top arrow only    [OEM] bottom of a 2-item window
   kScrollDown = 0x0B,   // bottom arrow only [OEM] top of a 2-item window
   kScrollBoth = 0x03,   // both              [OEM] 4-item and 6-item lists

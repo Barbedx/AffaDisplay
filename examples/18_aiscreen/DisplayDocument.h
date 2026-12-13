@@ -247,7 +247,7 @@ inline affa::Submitted render(affa::CarminatDisplay& d, const DisplayDocument& d
       // scrollMask 0x03 is both arrows — the OEM byte, not the origin's 0x0C.
       // The thumb sits at the top: a position, not a proportion.
       return d.showMenuN(doc.title, items, doc.itemCount,
-                         /*firstVisible=*/0, doc.selected, affa::carminat::kScrollBoth,
+                         doc.selected, affa::carminat::kScrollBoth,
                          glyph, affa::carminat::kMenuThumbMin);
     }
 

@@ -740,7 +740,7 @@ const char* sendMenuN(const String& title, const String& csv, uint8_t sel, uint8
   }
   if (!n) return "no items";
   const affa::Submitted menu =
-      g_carminat->showMenuN(title.c_str(), items, n, 0, sel, scroll, icon, thumb);
+      g_carminat->showMenuN(title.c_str(), items, n, sel, scroll, icon, thumb);
   if (!menu) return "refused";
   return nullptr;
 }

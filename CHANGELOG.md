@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.2.0 — unreleased
+
+### The OEM's bytes, and nothing else
+
+MegaOpen's audit (`docs/oem-audit.md`, 2026-12-13, section 2) found builders that put bytes
+on the wire the OEM radio never sends. Each is now the OEM's frame, checked byte for byte
+against the 24 OEM captures or the Carminat image in the new `test_oem_bytes` suite. Where
+there is no OEM frame, the builder is switched off rather than guessed at.
+
+- **`showMenu`**: payload `[35]` is `01` (was `00`), `[62]` is `00` (was `01`), and the
+  transfer ends at the declared 90 bytes: 13 frames under either ACK model (the self-ACK
+  emulator sent a 14th). `[35]` is the firmware's flag, 0 only with the selection on the
+  last row (`FUN_090fb424`).
+- **`showMenuN`**: `[35]` is that flag, computed from `selected` (`FUN_090fa19e`); the
+  `firstVisible` parameter is gone (breaking). `scrollMask` defaults to `kScrollNone`.
+- **`selectMenuItem(index, icon, thumb)`**: `05 29 01 idx glyph thumb` (`FUN_090fa13e`), was
+  `07 29 01 idx glyph 00 00 00`.
+- **`kScrollNone` is `0x0F`** (was `0x00`): `03 | 04 | 08`, the firmware's "no arrows";
+  `00` never leaves it.
+- **`showPopupText` is off**: `NotSupported`, `supports(Feature::Popup)` false. No `74`
+  payload exists in any OEM capture; the old vector was our own transmitter. `hidePopup`
+  (`02 54 03`, the OEM's) stays.
+- **Boxes** (`showFullscreenText`, `showMessageBox`, `showConfirmBox`,
+  `showTextBesidePicture`): always three rows, leading spaces stripped, centred in 22
+  (17 beside the picture), cut at 22, each ended by `0D`, the rest `00` (`FUN_090f76d8`,
+  `FUN_090f764c`). Before: rows left-aligned, an empty row skipped (fullscreen) or a bare
+  `0D` (beside the picture), the fullscreen body space-filled, the message box two rows.
+- **`setText`**: 8 cells, space-padded, nothing past the declared `0x0E` (was 14 NUL-padded
+  cells, 20 bytes sent). Text past 8 is cut. `kTextCells` is 8.
+- **`showNavStreet(street, current = false, layout)`** only: the field is empty or `3E 00`,
+  the street 15 characters (14 after ">"), as `FUN_090f72ae`. The 2.1.0 form with any
+  prefix and up to 63 characters is removed (breaking), and with it `kNavStreetMax` and
+  `kNavStreetPrefix`: they came from a photo of another radio.
+
 ## 2.1.0 — 2026-12-12
 
 ### The street: any prefix, two rows

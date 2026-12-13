@@ -26,6 +26,30 @@ struct Ascii {
   const char* c() const { return buf; }
 };
 
+// The body of every `21 05` box, as the firmware writes it [FW FUN_090f76d8, FUN_090f764c]:
+// exactly three rows, each with its leading spaces stripped, (cols - len) / 2 spaces in front
+// (none when it is longer), cut at 22 cells and ended by 0D. An empty row is cols / 2 spaces
+// and 0D. cols is 22 for a box, 17 beside the picture. All five OEM `21 05` captures are
+// this shape. Writes at p[q], returns the offset after the last 0D; the caller leaves the
+// rest 00.
+[[maybe_unused]] size_t putBoxRows(uint8_t* p, size_t q, const char* const (&rows)[3],
+                                   size_t cols) {
+  constexpr size_t kRowMax = 22;   // the firmware's strncpy of each row
+  for (const char* r : rows) {
+    const Ascii s(r);
+    size_t lead = 0;
+    while (lead < s.len && s.buf[lead] == ' ') ++lead;
+    const size_t n = s.len - lead;
+    const size_t pad = n < cols ? (cols - n) / 2 : 0;
+    size_t w = 0;
+    for (size_t i = 0; i < pad; ++i) p[q + w++] = ' ';
+    for (size_t i = 0; i < n && w < kRowMax; ++i) p[q + w++] = static_cast<uint8_t>(s.buf[lead + i]);
+    q += w;
+    p[q++] = carminat::kLineSeparator;
+  }
+  return q;
+}
+
 }  // namespace
 
 // File-local, and only in this .cpp: the builders below are dense with wire constants and
@@ -50,7 +74,7 @@ bool CarminatDisplay::supports(Feature f) const {
     // protocol, not widget, and no gate removes them.
     // A consumer that did not would have hit a hard error here.
     case Feature::Menu:        return true;
-    case Feature::Popup:       return AFFA_ENABLE_POPUP != 0;
+    case Feature::Popup:       return false;   // showPopupText is off: no OEM `74` (2.2.0)
     case Feature::Fullscreen:  return AFFA_ENABLE_FULLSCREEN != 0;
     case Feature::ConfirmBox:  return AFFA_ENABLE_CONFIRMBOX != 0;
     case Feature::InfoPopup:   return AFFA_ENABLE_INFOPOPUP != 0;
@@ -98,11 +122,11 @@ bool CarminatDisplay::onFrame(const Frame& f) {
 }
 
 
-// setText — 0x151, docs/WIRE.md
-//
-// DO NOT "FIX" THE DECLARED LENGTH. 0x0E says 14 content bytes; we transmit 20. The panel
-// consumes only the declared 14 — header plus the first EIGHT text bytes, hence "max 7
-// characters shown". Observed working behaviour; shortening it is an untested change.
+// setText — 0x151. `77 <4 header bytes> 01` + EIGHT cells, SPACE-padded, declared 0x0E and
+// nothing sent past it: all twelve OEM `77` frames in the 24 captures are this shape (e.g.
+// `AUX EXPERT MENU.csv` L64-68, `77 15 55 FF 60 01 "M  531  "`). Until 2.1.0 this sent 14
+// NUL-padded cells past the declared 14 (docs/oem-audit.md, section 2 row 10). Longer text
+// is cut at 8.
 Submitted CarminatDisplay::setText(const char* text, uint8_t digit) {
   (void)digit;                      // no digit addressing here; it is UpdateList's signature
   return setTextStyled(text, kIconsNone, kSrcIconNone, kFormatPlain);
@@ -117,7 +141,7 @@ Submitted CarminatDisplay::setTextStyled(const char* text, uint8_t icon, uint8_t
   uint8_t d[8 + kTextCells];
   uint8_t n  = 0;
   d[n++] = kPciFirstFrame;
-  d[n++] = 0x0E;                    // declared content length = 14 (see above)
+  d[n++] = 6 + kTextCells;          // declared content length = 14 (0x0E)
   d[n++] = kCmdText;                // 0x77 windowed. 0x74 is the full-window overlay, and
                                     // sending 0x77 while no window is applied has been
                                     // observed to leave the main screen frozen.
@@ -127,8 +151,8 @@ Submitted CarminatDisplay::setTextStyled(const char* text, uint8_t icon, uint8_t
   d[n++] = fmt;                     // radio style (point between digits) or plain ASCII
   d[n++] = kControlByte;            // always 0x01
 
-  for (uint8_t i = 0; i < kTextCells; ++i)   // NUL-padded, truncated at 14
-    d[n++] = (i < t.len) ? static_cast<uint8_t>(t.buf[i]) : 0x00;
+  for (uint8_t i = 0; i < kTextCells; ++i)   // SPACE-padded, cut at 8, as the OEM
+    d[n++] = (i < t.len) ? static_cast<uint8_t>(t.buf[i]) : ' ';
 
   return submit(kIdSetText, d, n, RenderSlot::Text);
 }
@@ -242,10 +266,9 @@ Submitted CarminatDisplay::moveSpellerCursor(uint8_t cursor) {
 
 // showMenu — 0x151, docs/WIRE.md. The 96-byte two-row window, always exactly 96.
 //
-// DECLARED LENGTH 0x5A = 90, BUILT 94 — AND THAT IS CORRECT. The panel stops as soon as it
-// holds the declared count (6 + 12*7 = 90), so hardware DONEs after PCI 0x2C at 13 frames
-// while the self-ACK emulator runs to 14. row1 therefore has 26 usable characters even
-// though the builder accepts 30. Change neither number without panel testing. Of those 26
+// DECLARED 0x5A = 90 AND BUILT 90 (since 2.2.0; it built 94 and the emulator sent a 14th
+// frame no OEM transfer has). 6 + 12*7 = 90: 13 frames, last PCI 0x2C, under either ACK
+// model. row1 has 26 characters, row0 25 (its cell's last byte is the NUL). Of those 26
 // the glass shows 20 of a row (the big font) and 26 of the header (kMenuRowCols,
 // kMenuHeaderCols): the frame keeps its size, panelGeometry() says what is seen.
 //
@@ -266,7 +289,10 @@ Submitted CarminatDisplay::showMenuIcon(const char* header, const char* row0, co
   const Ascii r0(row0);
   const Ascii r1(row1);
 
-  uint8_t p[96];
+  // 2 + 90: the declared length and not a byte past it, as the OEM's 13 frames
+  // (`MENU SAVED DEST MEMORIES 3 ITEMS SWITCH DOWN UP.csv` L2-26). Until 2.1.0 this built
+  // 96 and the self-ACK emulator sent a 14th frame.
+  uint8_t p[2 + 90];
   std::memset(p, 0x00, sizeof(p));
   uint8_t idx = 0;
 
@@ -290,15 +316,19 @@ Submitted CarminatDisplay::showMenuIcon(const char* header, const char* row0, co
     p[idx++] = static_cast<uint8_t>(h.buf[i]);
   while (idx < 37) p[idx++] = 0x00;
 
-  p[idx++] = 0x00;              // row-0 index
+  // Payload [35] is a FLAG, not a row index: 0 only when the selection ([2]) is on the last
+  // row, else 1 [FW FUN_090fb424; CAP L2 `01 7E`, L30 `00 7E` with [2] = 7F]. [2] here is
+  // always 7E, so it is 01 (docs/oem-audit.md, section 2 row 1).
+  p[idx++] = 0x01;
   p[idx++] = kRowTagTop;        // row-0 tag — the same byte highlightItem(0) sends
+  // Row 0's cell is payload 37..62; [62] stays 00 (the cell's last byte, a NUL), where
+  // 2.1.0 put a "row-1 index" 01 that no OEM frame has.
   for (const char* s = r0.c(); *s && idx < 64; ++s) p[idx++] = static_cast<uint8_t>(*s);
-  while (idx < 64) p[idx++] = 0x00;
+  while (idx < 65) p[idx++] = 0x00;
 
-  p[idx++] = 0x01;              // row-1 index
-  p[idx++] = kRowTagBottom;     // row-1 tag
-  for (const char* s = r1.c(); *s && idx < 96; ++s) p[idx++] = static_cast<uint8_t>(*s);
-  while (idx < 96) p[idx++] = 0x00;
+  p[idx++] = kRowTagBottom;     // row-1 tag, payload [63]
+  for (const char* s = r1.c(); *s && idx < sizeof(p); ++s) p[idx++] = static_cast<uint8_t>(*s);
+  while (idx < sizeof(p)) p[idx++] = 0x00;
 
   AFFA_LOGT(kTag, "showMenu %u bytes, scroll 0x%02X", static_cast<unsigned>(idx),
             static_cast<unsigned>(scrollIndicator));
@@ -310,41 +340,15 @@ Submitted CarminatDisplay::showMenuIcon(const char* header, const char* row0, co
 // ---------------------------------------------------------------------------
 #if AFFA_ENABLE_POPUP
 
-// The transient overlay ("VOL 28"): setText's wire family with mode 0x74, and here the
-// declared length IS correct.
-//
-// THE POPUP IS THE ONE TRUE OVERLAY ON THIS PANEL, and its lifetime belongs to the
-// APPLICATION. Measured 2026-07-28 on a real Carminat: with a popup up, the screen
-// underneath was redrawn (BASE-A -> BASE-B, visible at the line ends the overlay does not
-// cover) and the popup stayed on top. No auto-revert was observed — hidePopup() is what
-// clears it, so an application that shows one owns a deadline to close it.
-//
-// Hence RenderSlot::Popup never coalescing against RenderSlot::Text: they are two
-// independent layers, not two versions of one screen.
+// THE `74` POPUP IS OFF SINCE 2.2.0: refused, nothing on the wire. Its "VOL 28" vector was a
+// MeganeCAN monitor log of our own transmitter, not the OEM: no `74` payload is in any of
+// the 24 OEM captures, and the image has none either (docs/oem-audit.md, section 2 row 3).
+// Under the rule "only OEM-proven bytes" a builder with no OEM frame is switched off, not
+// guessed at. hidePopup() stays: `54 03` is the OEM radio's own (CONNECT * TO CAN.csv).
 Submitted CarminatDisplay::showPopupText(const char* text, uint8_t icon, uint8_t srcIcon,
                                       uint8_t fmt) {
-  const Ascii t(text);
-
-  // 8 cells minimum keeps the captured "VOL 28" byte-identical (declared 0x0E).
-  uint8_t cells = static_cast<uint8_t>(t.len);
-  if (cells < kPopupCellsMin) cells = kPopupCellsMin;
-  if (cells > kPopupCellsMax) cells = kPopupCellsMax;
-
-  uint8_t d[8 + kPopupCellsMax];
-  uint8_t n = 0;
-  d[n++] = kPciFirstFrame;
-  d[n++] = static_cast<uint8_t>(6 + cells);   // declared content length: header + cells
-  d[n++] = kCmdPopup;                         // 0x74 full-window overlay
-  d[n++] = icon;                              // left icon set (capture: 0x09)
-  d[n++] = kIconBank2;                        // 0x55 fixed
-  d[n++] = srcIcon;                           // source/right icon (capture: 0xFF none)
-  d[n++] = fmt;                               // text format (capture: 0x60 plain)
-  d[n++] = kControlByte;
-  // SPACE-padded here, unlike setText, which is NUL-padded. Both are as captured.
-  for (uint8_t i = 0; i < cells; ++i)
-    d[n++] = (i < t.len) ? static_cast<uint8_t>(t.buf[i]) : ' ';
-
-  return submit(kIdSetText, d, n, RenderSlot::Popup);
+  (void)text; (void)icon; (void)srcIcon; (void)fmt;
+  return Submitted::refused(Result::NotSupported);
 }
 
 // 02 54 03 — the close-window command, independently observed FROM the OEM head unit.
@@ -398,10 +402,14 @@ Submitted CarminatDisplay::hidePopup() { return Submitted::refused(Result::NotSu
 //
 // highlightItem() refuses anything past row 1 and sends the two-row tags 0x7E/0x7F. In an
 // N-item screen the tag is the ITEM INDEX — the tag bytes read 00 01 02 03 04 05 — so the
-// same 0x29 command carries 0..N-1 and costs eight bytes instead of two hundred.
-Submitted CarminatDisplay::selectMenuItem(uint8_t index, uint8_t icon) {
+// same 0x29 command carries 0..N-1 in a single frame.
+//
+// `05 29 01 <index> <glyph> <thumb>` [FW FUN_090fa13e + FUN_090fa094: the list header's
+// [1..5] with 0x29 for 0x21, five bytes sent]. Until 2.1.0 it was `07 29 01 idx glyph 00 00
+// 00`, the two-row highlight's length with no thumb (docs/oem-audit.md, section 2 row 7).
+Submitted CarminatDisplay::selectMenuItem(uint8_t index, uint8_t icon, uint8_t thumb) {
   if (index >= kMenuMaxItems) return Submitted::refused(Result::BadArgument);
-  const uint8_t d[8] = {0x07, kCmdHilite, 0x01, index, icon, 0x00, 0x00, 0x00};
+  const uint8_t d[8] = {0x05, kCmdHilite, 0x01, index, icon, thumb, 0x00, 0x00};
   return submit(kIdSetText, d, sizeof(d), RenderSlot::Highlight);
 }
 
@@ -430,17 +438,14 @@ Submitted CarminatDisplay::selectMenuItem(uint8_t index, uint8_t icon) {
 // reading `00 01 02 03 04 05` — a measured stride of 27 with a 26-byte text cell, not an
 // inferred one.
 //
-// THE LAYOUT HERE DIFFERS FROM showMenu() BY ONE BYTE, deliberately. showMenu writes a
-// "row-1 index" at payload offset 62; the corpus shows offset 62 is the LAST BYTE OF ITEM
-// 0's TEXT CELL and that item 1's tag is at 63. The two-row builder gets away with it
-// because the stray byte lands on NUL padding at the end of a short label. Do not copy that
-// shape into this one.
+// Payload [62] is the LAST BYTE OF ITEM 0's TEXT CELL and item 1's tag is at 63, here and
+// (since 2.2.0) in showMenu() too.
 //
 // kMenuMaxItems is 10, not 6, ON PURPOSE: six is the most ever CAPTURED, not a known
 // ceiling, and finding the real one needs a builder that can exceed it. Anything above six
 // is unverified.
 Submitted CarminatDisplay::showMenuN(const char* title, const char* const* items,
-                                     uint8_t count, uint8_t firstVisible, uint8_t selected,
+                                     uint8_t count, uint8_t selected,
                                      uint8_t scrollMask, uint8_t icon, uint8_t thumb) {
   if (!items || count == 0)              return Submitted::refused(Result::BadArgument);
   if (count > kMenuMaxItems)             return Submitted::refused(Result::BadArgument);
@@ -470,7 +475,10 @@ Submitted CarminatDisplay::showMenuN(const char* title, const char* const* items
     for (uint8_t i = 0; i < kMenuHeaderMax && t.buf[i]; ++i)
       p[9 + i] = static_cast<uint8_t>(t.buf[i]);
   }
-  p[35] = firstVisible;                  // index of the first visible item
+  // [35] is a FLAG, not "the first visible item": 0 only when the selection is the last
+  // item, else 1 [FW FUN_090fa19e; CAP: Navigation item 1 of 6 and Settings item 0 of 4
+  // both 01] (docs/oem-audit.md, section 2 row 2).
+  p[35] = (count >= 2 && selected == count - 1) ? 0x00 : 0x01;
 
   for (uint8_t n = 0; n < count; ++n) {
     uint8_t* const cell = p + 36 + 27u * n;
@@ -541,8 +549,8 @@ Submitted CarminatDisplay::showNavPicture(const NavPicture& pic, const uint8_t* 
 }
 
 // The box first, then the picture, as FUN_090f76d8 sends them. The rows are centred the
-// firmware's way (FUN_090f764c: leading spaces stripped, (17 - len) / 2 spaces in front) and
-// followed by 0D, all three rows, empty ones too; the rest of the 0x69-byte box stays 00.
+// firmware's way in 17 (putBoxRows), all three, an empty one as its 8 spaces and 0D (as
+// `navi start.csv` L77; 2.1.0 sent a bare 0D); the rest of the 0x69-byte box stays 00.
 Submitted CarminatDisplay::showTextBesidePicture(const char* l1, const char* l2, const char* l3,
                                                  const uint8_t* bitmap, bool center) {
   if (!bitmap) return Submitted::refused(Result::BadArgument);
@@ -556,19 +564,25 @@ Submitted CarminatDisplay::showTextBesidePicture(const char* l1, const char* l2,
   p[5] = kBoxPictureFlags;
   p[6] = static_cast<uint8_t>(0 - kBoxPictureCount);   // no buttons: 0x90
   p[7] = kBoxHeaderByte5;
-  size_t q = 2 + kFullscreenTextAt;
   for (const char* r : rows) {
     const Ascii s(r);
     size_t lead = 0;
     while (lead < s.len && s.buf[lead] == ' ') ++lead;
-    const size_t n = s.len - lead;
-    if (n > kPictureTextCols) return Submitted::refused(Result::BadArgument);
-    if (n == 0) { p[q++] = kLineSeparator; continue; }   // the firmware's 0D for an empty row
-    const size_t pad = center ? (kPictureTextCols - n) / 2 : 0;
-    for (size_t i = 0; i < pad; ++i) p[q++] = ' ';
-    std::memcpy(p + q, s.buf + lead, n);
-    q += n;
-    p[q++] = kLineSeparator;
+    if (s.len - lead > kPictureTextCols) return Submitted::refused(Result::BadArgument);
+  }
+  if (center) {
+    putBoxRows(p, 2 + kFullscreenTextAt, rows, kPictureTextCols);
+  } else {
+    // As given: the firmware copies a row it does not flag for centring (FUN_090f76d8).
+    size_t q = 2 + kFullscreenTextAt;
+    for (const char* r : rows) {
+      const Ascii s(r);
+      size_t lead = 0;
+      while (lead < s.len && s.buf[lead] == ' ') ++lead;
+      std::memcpy(p + q, s.buf + lead, s.len - lead);
+      q += s.len - lead;
+      p[q++] = kLineSeparator;
+    }
   }
   const Submitted box = submit(kIdSetText, p, sizeof(p), RenderSlot::Fullscreen);
   if (!box.ok()) return box;
@@ -588,27 +602,21 @@ Submitted CarminatDisplay::updateNavPicture(const NavPicture& pic) {
   return submit(kIdSetText, d, sizeof(d), RenderSlot::None, /*coalesce=*/false);
 }
 
+// `B3 <0x40|layout>` + the 15-byte field (`3E 00` or empty) + the street + NUL
+// (FUN_090f72ae; the length is FUN_090f76d8's strlen + 0x13, the EA marker not sent).
 Submitted CarminatDisplay::showNavStreet(const char* street, bool current, uint8_t layout) {
-  return showNavStreet(street, current ? kNavStreetCurrent : nullptr, layout,
-                       current ? kNavStreetMarked : kNavStreetChars);
-}
-
-// `B3 <0x40|layout>` + the 15-byte prefix field + the street + NUL (FUN_090f72ae).
-Submitted CarminatDisplay::showNavStreet(const char* street, const char* prefix, uint8_t layout,
-                                         uint8_t maxChars) {
   const Ascii s(street);
-  const Ascii pre(prefix);
+  const uint8_t maxChars = current ? kNavStreetMarked : kNavStreetChars;
   // Ascii() cuts silently at AFFA_TEXT_MAX - 1; a street that filled it may have been cut.
   const bool cut = s.len >= AFFA_TEXT_MAX - 1 && street && std::strlen(street) > s.len;
-  if (cut || s.len > maxChars || s.len > kNavStreetMax || pre.len > kNavStreetPrefix)
-    return Submitted::refused(Result::BadArgument);
+  if (cut || s.len > maxChars) return Submitted::refused(Result::BadArgument);
   const uint8_t len = static_cast<uint8_t>(2 + kNavStreetField + s.len + 1);
-  uint8_t d[2 + 2 + kNavStreetField + kNavStreetMax + 1] = {0};
+  uint8_t d[2 + 2 + kNavStreetField + kNavStreetChars + 1] = {0};
   d[0] = kPciFirstFrame;
   d[1] = len;
   d[2] = kCmdNavStreet;
   d[3] = static_cast<uint8_t>(0x40 | layout);
-  if (pre.len) std::memcpy(d + 4, pre.buf, pre.len);
+  if (current) d[4] = static_cast<uint8_t>(kNavStreetCurrent[0]);   // `3E 00`
   if (s.len) std::memcpy(d + 4 + kNavStreetField, s.buf, s.len);
   return submit(kIdSetText, d, static_cast<uint8_t>(2 + len), RenderSlot::None,
                 /*coalesce=*/false);
@@ -627,17 +635,12 @@ Submitted CarminatDisplay::navTick(bool phase) {
 #if AFFA_ENABLE_FULLSCREEN
 
 // The OEM geometry: a zero-button message box in everything but name. Declared 0x69 (105),
-// header `21 05 FF 00 00 49` (byte 5 = declared - 0x20, as in all five OEM mode-0x05
-// captures), rows from content byte 32, each ended by 0x0D, the 73-byte body space-filled.
-// Measured with a camera on the car's panel through MegaOpen, which drew it this way for
-// notifications and the track splash: text placed before byte 32 is lost, and a row shows
-// about 22 wide characters (fullRowChars). The earlier 0x60 / 0x40 header with two leading
-// spaces indented row 1 and left row 3 short of room.
+// header `21 05 FF 00 00 49` (0x49 is an immediate in the image, 0x090F77C8), rows from
+// content byte 32: THREE rows centred in 22, each ended by 0x0D, the rest 00 (putBoxRows),
+// byte for byte `setTime - after comfire.csv` L24. Until 2.1.0 rows went out left-aligned,
+// an empty row was skipped and the body was space-filled (docs/oem-audit.md, section 2 row
+// 9). A row longer than 22 is cut at 22, as the firmware's strncpy.
 Submitted CarminatDisplay::showFullscreenText(const char* l1, const char* l2, const char* l3) {
-  const Ascii a(l1);
-  const Ascii b(l2);
-  const Ascii c(l3);
-
   uint8_t p[2 + kFullscreenLength];
   std::memset(p, 0x00, sizeof(p));
   p[0] = kPciFirstFrame;
@@ -648,20 +651,8 @@ Submitted CarminatDisplay::showFullscreenText(const char* l1, const char* l2, co
   p[5] = 0x00;
   p[6] = 0x00;
   p[7] = kBoxHeaderByte5;      // 0x49
-  // SPACE-filled so unused cells render blank rather than as garbage.
-  for (size_t k = 2 + kFullscreenTextAt; k < sizeof(p); ++k) p[k] = 0x20;
-
-  size_t q = 2 + kFullscreenTextAt;
-  const size_t end = sizeof(p);
-
-  const auto putLine = [&](const Ascii& s) {
-    if (s.len == 0) return;    // an empty line is skipped ENTIRELY: no separator either
-    for (size_t i = 0; i < s.len && q < end - 1; ++i) p[q++] = static_cast<uint8_t>(s.buf[i]);
-    if (q < end) p[q++] = kLineSeparator;
-  };
-  putLine(a);
-  putLine(b);
-  putLine(c);
+  const char* rows[3] = {l1, l2, l3};
+  putBoxRows(p, 2 + kFullscreenTextAt, rows, kFullscreenCols);
 
   return submit(kIdSetText, p, static_cast<uint8_t>(sizeof(p)), RenderSlot::Fullscreen);
 }
@@ -737,19 +728,12 @@ Submitted CarminatDisplay::showMessageBox(const char* row0, const char* row1,
       cell[i] = static_cast<uint8_t>(label.buf[i]);   // NUL padding is the memset
   }
 
-  // The body: rows separated by 0x0D, bounded by the 73-byte region that follows the
-  // labels. The region is the same size whatever the button count, because the declared
-  // length and the body offset move together.
-  uint8_t off = bodyOff;
-  const uint8_t end = static_cast<uint8_t>(bodyOff + kBoxBodyBytes);
-  const auto insertRow = [&](const char* text) {
-    const Ascii s(text);
-    const char* t = s.c();
-    while (*t && off < end) c[off++] = static_cast<uint8_t>(*t++);
-    if (off < end) c[off++] = kLineSeparator;
-  };
-  insertRow(row0);
-  insertRow(row1);
+  // The body: the firmware's three centred rows (putBoxRows; the third is empty here), in
+  // the 73-byte region after the labels: 3 x (22 + 1) fits whatever the button count, as
+  // `CONFIRM SCREEN NO.csv` L8. Until 2.1.0: two rows, left-aligned (docs/oem-audit.md,
+  // section 2 row 9).
+  const char* rows[3] = {row0, row1, nullptr};
+  putBoxRows(c, bodyOff, rows, kFullscreenCols);
 
   const uint8_t n = static_cast<uint8_t>(2 + declared);
   AFFA_LOGT(kTag, "messageBox %u buttons, %u bytes", static_cast<unsigned>(buttonCount),

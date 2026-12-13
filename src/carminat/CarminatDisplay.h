@@ -214,28 +214,32 @@ class CarminatDisplay final : public AffaDisplayBase {
   // The screen (menuScreenBytes(count), 308 at ten items) is built in a long-payload pool
   // slot, so nothing has to outlive the call. QueueFull while every slot is in flight.
   //
-  // `firstVisible` scrolls a short window over a long list; `selected` is the row tag of the
-  // highlighted item; `scrollMask` is 0x00 none / 0x07 up / 0x0B down / 0x03.
+  // `selected` is the index of the highlighted item; `scrollMask` is kScrollNone (0x0F) /
+  // 0x07 up / 0x0B down / 0x03 (the OEM's N-list always sends 0x03). Payload [35] is not a
+  // parameter: it is the firmware's flag, 0 when `selected` is the last item, else 1
+  // [FW FUN_090fa19e]. 2.1.0 took it as `firstVisible`, which no OEM frame is.
   //
   // `icon` is the gutter glyph and `thumb` the scrollbar position — payload [3] and [4],
   // two unrelated fields; see showMenuIcon() above and the swept table in
-  // CarminatConstants.h. THE THUMB MATTERS MOST HERE: this is the builder that scrolls a
-  // long list, and `firstVisible` moves the viewport without moving the scrollbar.
+  // CarminatConstants.h. THE THUMB MATTERS MOST HERE: the panel does not derive it from
+  // `selected`; menuThumb() below is the OEM's formula.
   Submitted showMenuN(const char* title, const char* const* items, uint8_t count,
-                      uint8_t firstVisible = 0, uint8_t selected = 0,
-                      uint8_t scrollMask = 0,
+                      uint8_t selected = 0,
+                      uint8_t scrollMask = carminat::kScrollNone,
                       uint8_t icon = carminat::kMenuIconOemBlank,
                       uint8_t thumb = carminat::kMenuThumbNone);
 
-  // Move the selection inside a list already on screen — eight bytes instead of the whole
-  // screen. highlightItem() is the two-row form and refuses anything past row 1; this takes
+  // Move the selection inside a list already on screen — one frame instead of the whole
+  // screen: `05 29 01 <index> <icon> <thumb>` [FW FUN_090fa13e]. highlightItem() is the two-row form and refuses anything past row 1; this takes
   // an ITEM INDEX, and the panel scrolls its two-row viewport to wherever it lands.
   //
   // `icon` is the glyph of the item being selected. The list's glyph ([3] of showMenuN) is
   // the SELECTED item's, and the OEM resends it with every move: `29 01 <index> <icon>`
   // [FW FUN_090fa640, FUN_090fa094]. Sending kMenuIconOemBlank (the default, the 1.x byte)
   // blanks the glyph the screen was drawn with; pass the item's own glyph to keep it.
-  Submitted selectMenuItem(uint8_t index, uint8_t icon = carminat::kMenuIconOemBlank);
+  // `thumb` is the scrollbar, as showMenuN's [4] (menuThumb(index, count) for the OEM's).
+  Submitted selectMenuItem(uint8_t index, uint8_t icon = carminat::kMenuIconOemBlank,
+                           uint8_t thumb = carminat::kMenuThumbNone);
 
   // The scrollbar thumb as the OEM computes it for showMenuN's [4]: selected * 100 /
   // (count - 1), at least 1; 0 (no scrollbar) under two items [FW FUN_090fa094; CAP 0x01,
@@ -269,24 +273,15 @@ class CarminatDisplay final : public AffaDisplayBase {
   // [FW, not yet on glass]
   Submitted updateNavPicture(const carminat::NavPicture& pic);
 
-  // The street beside the guidance picture, `B3 52 <prefix field> street 00` on 0x151. The
-  // panel draws the prefix and then the street, and wraps a long one to a second row at a
-  // word (an OEM radio's "3" + "REPUBLIQUE PLACE DE LA", owner's photo).
-  //   prefix    up to kNavStreetPrefix characters ("3", a house number; ">" is the Becker
-  //             firmware's "street being driven"); nullptr or "" = none
-  //   maxChars  the street's limit: kNavStreetMax by default; pass kNavStreetChars (15, or
-  //             kNavStreetMarked with ">") for the Becker SH1 firmware's own cut
-  // nullptr or "" street with no prefix sends the empty frame the OEM sends off road.
-  // Past either limit: BadArgument. `layout` is the picture's (second byte 0x40 | layout).
-  // [glass: ">" + 14 on one row (v1.20.0-rc1); a long street's wrap is the photo, not ours]
-  Submitted showNavStreet(const char* street, const char* prefix = nullptr,
-                          uint8_t layout = carminat::kNavLayoutGuidance,
-                          uint8_t maxChars = carminat::kNavStreetMax);
-
-  // The 2.0 form, kept: `current` = the Becker ">" prefix, and the Becker cut (15, or 14
-  // after ">"). `current` has no default on purpose, so showNavStreet("…") picks the form
-  // above and showNavStreet("…", true) this one.
-  Submitted showNavStreet(const char* street, bool current,
+  // The street beside the guidance picture, `B3 <0x40|layout> <15-byte field> street 00` on
+  // 0x151, as the firmware writes it [FW FUN_090f72ae]: the field is empty, or `3E 00` (">",
+  // the street being driven) when `current`; the street is at most kNavStreetChars (15), or
+  // kNavStreetMarked (14) after ">". Longer: BadArgument. nullptr or "" street sends the
+  // empty frame the OEM sends off road (`navi start.csv` L111).
+  //
+  // 2.1.0 also took any prefix and streets up to 63 characters, from a photo of another
+  // radio; no OEM frame has either, so that form is gone (docs/oem-audit.md, section 2 row 6).
+  Submitted showNavStreet(const char* street, bool current = false,
                           uint8_t layout = carminat::kNavLayoutGuidance);
 
   // Text rows with the 48x48 picture, the OEM way [FW FUN_090f76d8]. The firmware always
