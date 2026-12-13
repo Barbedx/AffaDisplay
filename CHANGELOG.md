@@ -27,6 +27,7 @@ it was: missing from the captures is not a reason to switch it off.
   `0D` (beside the picture), the fullscreen body space-filled, the message box two rows.
 - **`setText`**: 8 cells, space-padded, nothing past the declared `0x0E` (was 14 NUL-padded
   cells, 20 bytes sent). Text past 8 is cut. `kTextCells` is 8.
+
 ## 2.1.0 — 2026-12-12
 
 ### The street: any prefix, two rows
