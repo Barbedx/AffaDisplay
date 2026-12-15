@@ -20,6 +20,7 @@ struct Bus {
   uint32_t rx = 0;
   uint32_t txFailed = 0;
   uint32_t tec = 0;
+  uint32_t tx = 0;        // frames handed to the controller
   bool     mayTx = true;
 
   // Nobody ACKs: an error-passive transmitter stops counting ACK errors,
@@ -34,6 +35,7 @@ struct Bus {
     s.tec = tec;
     s.txFailed = txFailed;
     s.rxFrames = rx;
+    s.txFrames = tx;
     s.mayTx = mayTx;
     return g.tick(s);
   }
@@ -212,8 +214,8 @@ static void test_a_probe_whose_tec_climbs_from_zero_shuts_again()
 
 static void test_a_probe_with_a_low_flat_tec_stays_open()
 {
-  // TEC low and flat through the probe: nothing was sent, or all of it was
-  // ACKed. Nothing failed. (REC is not an input: stuck high from an old
+  // TEC low and flat through a probe in which frames went out: all of them
+  // were ACKed. Nothing failed. (REC is not an input: stuck high from an old
   // fault, it cannot fall with nobody talking, and says nothing about us.)
   TxGate g; Bus b; prime(g, b);
   b.nobodyAcks();
@@ -221,9 +223,38 @@ static void test_a_probe_with_a_low_flat_tec_stays_open()
   b.tec = 0;
   (void)b.run(g, 2000);
   TEST_ASSERT_TRUE(g.probing());
+  b.tx += 3;                                   // sent during the probe
   TEST_ASSERT_EQUAL((int)TxGate::Act::None, (int)b.run(g, TxGate::PROBE_MS + 500));
   TEST_ASSERT_FALSE(g.shut());
   TEST_ASSERT_FALSE(g.probing());
+}
+
+// MegaOpen's car, 2026-12-15 (key out, the panel unpowered): the shut aborts
+// the frame (TEC back to 0), the probe opens with nothing to send, and the
+// gate took the quiet for a listener: open at 1 s, and the next transmit, 30 s
+// on, ran unACKed into the empty bus until the next sample, again and again. A probe with nothing sent is no
+// verdict: shut again, quietly, the backoff doubling to its 30 s ceiling.
+static void test_a_probe_with_nothing_sent_shuts_again_quietly_and_backs_off()
+{
+  TxGate g; Bus b; prime(g, b);
+  b.nobodyAcks();
+  TEST_ASSERT_EQUAL((int)TxGate::Act::Shut, (int)b.run(g, 3000));
+  TEST_ASSERT_FALSE(g.quietShut());            // the first shut is news
+  b.tec = 0;                                   // abortTx restarted the controller
+  uint32_t want = TxGate::BACKOFF_MIN_MS;
+  for (int round = 0; round < 7; ++round) {
+    TEST_ASSERT_EQUAL((int)TxGate::Act::Open, (int)b.run(g, want + 200));   // the probe
+    TEST_ASSERT_TRUE(g.probing());
+    TEST_ASSERT_EQUAL((int)TxGate::Act::Shut, (int)b.run(g, TxGate::PROBE_MS + 200));
+    TEST_ASSERT_TRUE(g.quietShut());
+    want = want * 2 > TxGate::BACKOFF_MAX_MS ? TxGate::BACKOFF_MAX_MS : want * 2;
+    TEST_ASSERT_EQUAL_UINT32(want, g.backoffMs());
+  }
+  TEST_ASSERT_EQUAL_UINT32(TxGate::BACKOFF_MAX_MS, g.backoffMs());
+  // The panel back: the first frame heard opens it at once, the backoff from 1 s.
+  b.rx += 1;
+  TEST_ASSERT_EQUAL((int)TxGate::Act::Open, (int)b.step(g));
+  TEST_ASSERT_FALSE(g.shut());
 }
 
 static void test_a_probe_stuck_at_error_passive_shuts_early()
@@ -282,6 +313,7 @@ int main(int, char**)
   RUN_TEST(test_a_probe_whose_frames_were_acked_stays_open);
   RUN_TEST(test_a_probe_whose_tec_climbs_from_zero_shuts_again);
   RUN_TEST(test_a_probe_with_a_low_flat_tec_stays_open);
+  RUN_TEST(test_a_probe_with_nothing_sent_shuts_again_quietly_and_backs_off);
   RUN_TEST(test_a_probe_stuck_at_error_passive_shuts_early);
   RUN_TEST(test_failed_frames_in_a_probe_shut_it_at_once);
   RUN_TEST(test_listen_only_opens_it_and_forgets);

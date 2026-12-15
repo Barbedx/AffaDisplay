@@ -57,6 +57,7 @@ TxGate::Act TxGate::tick(const Sample& s)
     _probeFailed = false;
     _probeAcked = false;
     _tecAtProbe = s.tec;
+    _txAtProbe = s.txFrames;
     _probeAtMs = s.nowMs;
     _probeUntilMs = s.nowMs + PROBE_MS;
     return Act::Open;
@@ -85,7 +86,9 @@ TxGate::Act TxGate::tick(const Sample& s)
               (tecStuck && reached(s.nowMs, _probeAtMs + PROBE_STUCK_MS)));
     if (!early && !reached(s.nowMs, _probeUntilMs)) return Act::None;
     _probing = false;
-    if (_probeFailed || tecRose || tecStuck) {
+    if (_probeFailed || tecRose || tecStuck || (!_probeAcked && s.txFrames == _txAtProbe)) {
+      // Nobody ACKed, or nothing was sent to find out: shut again, longer.
+      _quietShut = !(_probeFailed || tecRose || tecStuck);
       const uint32_t next = _backoffMs * 2;
       _backoffMs = next > BACKOFF_MAX_MS ? BACKOFF_MAX_MS : next;
       close(s.nowMs);
@@ -100,6 +103,7 @@ TxGate::Act TxGate::tick(const Sample& s)
 
   if ((s.tec >= TEC_PASSIVE || failRose) &&
     (uint32_t)(s.nowMs - _lastPeerMs) >= NO_RX_MS) {
+    _quietShut = false;
     close(s.nowMs);
     return Act::Shut;
   }

@@ -23,7 +23,12 @@ namespace affa {
 // says nobody ACKs, it shuts again for twice as long (1, 2, 4 ... 30 s).
 // Clear evidence ends the probe early (frames failing or TEC climbing at
 // once, TEC stuck at error passive with nothing ACKed after PROBE_STUCK_MS),
-// so the retransmit storm lasts a fraction of the window.
+// so the retransmit storm lasts a fraction of the window. A probe in which
+// nothing was sent says nothing either way: it shuts again, quietly, with the
+// backoff doubled. (It used to count as "a listener" and leave the gate open
+// at 1 s: MegaOpen's car, 2026-12-15, key out, the panel unpowered: every
+// transmit, every 30 s, ran into an empty bus until the next 100 ms sample
+// shut it again, and logged "nobody ACKs" each time.)
 //
 // "Nobody ACKs" is read from the transmit error counter (TEC) and its
 // direction, never from REC: an unACKed frame adds 8 while error active, and
@@ -51,6 +56,7 @@ public:
     uint32_t tec        = 0;       // the controller's tx_error_counter
     uint32_t txFailed   = 0;       // the controller's tx_failed_count
     uint32_t rxFrames   = 0;       // every frame received, since boot
+    uint32_t txFrames   = 0;       // every frame handed to the controller, since boot
     // False when transmit is not ours to gate right now (listen-only, no
     // driver): the gate opens and forgets what it was waiting for.
     bool     mayTx      = true;
@@ -65,6 +71,8 @@ public:
   bool     probing() const   { return _probing; }
   uint32_t shuts() const     { return _shuts; }
   uint32_t backoffMs() const { return _backoffMs; }
+  // The last Shut was a probe with nothing sent (no verdict, no news).
+  bool     quietShut() const { return _quietShut; }
 
 private:
   void close(uint32_t nowMs);
@@ -74,6 +82,8 @@ private:
   bool     _probing = false;
   bool     _probeFailed = false;
   bool     _probeAcked = false;   // TEC fell during this probe: somebody ACKs
+  bool     _quietShut = false;
+  uint32_t _txAtProbe = 0;
   uint32_t _rxWas = 0, _txFailWas = 0, _tecWas = 0;
   uint32_t _tecAtProbe = 0, _probeAtMs = 0;
   // The last sign of another node: a frame heard, or one of ours ACKed.

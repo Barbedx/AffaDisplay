@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.1 — 2026-12-15
+
+- **TxGate: a probe with nothing sent is no verdict.** It used to count as "a listener" and
+  leave transmit open with the backoff back at 1 s; with the panel unpowered (MegaOpen's
+  car, the key out) every application transmit, every 30 s, then ran into the empty bus
+  until the next 100 ms sample shut it again, and logged `nobody ACKs` each time. Now such a probe shuts again with the backoff doubled (up to
+  30 s), and `TwaiLink` says it at DBG (`probe with nothing sent`), not as a warning.
+  `Sample::txFrames` (frames handed to the controller) is the new input;
+  `TxGate::quietShut()` says which kind the last shut was. test_txgate.
+
 ## 2.2.0 — 2026-12-13
 
 ### The box beside guidance, the text header's values

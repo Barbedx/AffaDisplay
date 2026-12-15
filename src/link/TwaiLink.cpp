@@ -201,15 +201,20 @@ void TwaiLink::service(uint32_t nowMs) {
   smp.tec      = s.tx_error_counter;
   smp.txFailed = s.tx_failed_count;
   smp.rxFrames = _rxFrames;
+  smp.txFrames = _txFrames;
   smp.mayTx    = _txEnabled && !_cfg.listenOnly && s.state == TWAI_STATE_RUNNING;
 
   switch (_gate.tick(smp)) {
     case TxGate::Act::Shut: {
       _gateShut = true;
       const bool aborted = abortTx();
-      AFFA_LOGW(kTag, "nobody ACKs: transmit shut (tec %lu, aborted %d, next probe %lu ms)",
-                static_cast<unsigned long>(s.tx_error_counter), aborted ? 1 : 0,
-                static_cast<unsigned long>(_gate.backoffMs()));
+      if (_gate.quietShut())   // a probe with nothing to send: no news, said at DBG
+        AFFA_LOGD(kTag, "probe with nothing sent: transmit shut again (next probe %lu ms)",
+                  static_cast<unsigned long>(_gate.backoffMs()));
+      else
+        AFFA_LOGW(kTag, "nobody ACKs: transmit shut (tec %lu, aborted %d, next probe %lu ms)",
+                  static_cast<unsigned long>(s.tx_error_counter), aborted ? 1 : 0,
+                  static_cast<unsigned long>(_gate.backoffMs()));
       break;
     }
     case TxGate::Act::Open:
